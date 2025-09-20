@@ -202,7 +202,10 @@ const updateProfile = async (req, res) => {
     const updates = {};
     Object.keys(req.body).forEach(key => {
       if (allowedUpdates.includes(key)) {
-        updates[key] = req.body[key];
+        // Filter out empty strings for enum fields to prevent validation errors
+        if (req.body[key] !== '') {
+          updates[key] = req.body[key];
+        }
       }
     });
 
