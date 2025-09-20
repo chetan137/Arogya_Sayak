@@ -1,0 +1,220 @@
+{
+  "common": {
+    "appName": "Aarogya Sahayak",
+    "loading": "Loading...",
+    "submit": "Submit",
+    "cancel": "Cancel",
+    "save": "Save",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "yes": "Yes",
+    "no": "No"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signUp": "Sign up",
+    "signOut": "Sign out",
+    "logout": "Logout",
+    "login": "Login",
+    "register": "Register",
+    "email": "Email address",
+    "password": "Password",
+    "confirmPassword": "Confirm Password",
+    "name": "Full Name",
+    "language": "Preferred Language",
+    "createAccount": "Create account",
+    "alreadyHaveAccount": "Already have an account?",
+    "dontHaveAccount": "Don't have an account?",
+    "signinHere": "Sign in here",
+    "signupHere": "Sign up here",
+    "welcomeBack": "Welcome back",
+    "joinToday": "Join Aarogya Sahayak today",
+    "registrationSuccess": "Registration Successful!",
+    "checkEmailVerification": "Please check your email for a verification link to complete your account setup.",
+    "goToLogin": "Go to Login",
+    "signingIn": "Signing in...",
+    "creatingAccount": "Creating account...",
+    "orContinueWith": "Or continue with",
+    "signInWithGoogle": "Sign in with Google"
+  },
+  "navigation": {
+    "home": "Home",
+    "dashboard": "Dashboard",
+    "profile": "Profile",
+    "settings": "Settings",
+    "help": "Help"
+  },
+  "home": {
+    "hero": {
+      "title1": "Your Health",
+      "title2": "Companion",
+      "subtitle": "Aarogya Sahayak is your comprehensive health management platform. Track your health records, schedule appointments, and get personalized healthcare insights all in one place.",
+      "getStarted": "Get started",
+      "healthWellness": "Health & Wellness",
+      "journeyStarts": "Your journey to better health starts here"
+    },
+    "features": {
+      "title": "Features",
+      "subtitle": "Everything you need for better health",
+      "description": "Comprehensive health management tools designed to help you take control of your wellbeing.",
+      "healthRecords": {
+        "title": "Health Records",
+        "description": "Securely store and manage all your health records in one place."
+      },
+      "appointments": {
+        "title": "Appointments",
+        "description": "Schedule and manage appointments with healthcare providers."
+      },
+      "consultations": {
+        "title": "Consultations",
+        "description": "Connect with healthcare professionals for online consultations."
+      }
+    },
+    "footer": {
+      "tagline": "Your trusted health companion"
+    }
+  },
+  "dashboard": {
+    "welcome": "Welcome",
+    "title": "Dashboard",
+    "subtitle": "Welcome to your Aarogya Sahayak dashboard. This is a protected area that requires authentication.",
+    "profile": {
+      "title": "Your Profile",
+      "name": "Name",
+      "email": "Email",
+      "role": "Role",
+      "accountStatus": "Account Status",
+      "verified": "Verified",
+      "pendingVerification": "Pending Verification"
+    },
+    "stats": {
+      "healthRecords": "Health Records",
+      "appointments": "Appointments",
+      "consultations": "Consultations"
+    }
+  },
+  "errors": {
+    "required": "This field is required",
+    "invalidEmail": "Email is invalid",
+    "passwordMinLength": "Password must be at least 6 characters",
+    "passwordsNotMatch": "Passwords do not match",
+    "nameMinLength": "Name must be at least 2 characters",
+    "unexpectedError": "An unexpected error occurred"
+  },
+  "validation": {
+    "nameRequired": "Name is required",
+    "emailRequired": "Email is required",
+    "passwordRequired": "Password is required",
+    "confirmPasswordRequired": "Please confirm your password"
+  },
+  "profile": {
+    "title": "Complete Your Profile",
+    "subtitle": "Help us serve you better by completing your profile",
+    "completion": "Profile Completion",
+    "sections": {
+      "contact": "Contact Information",
+      "personal": "Personal Details",
+      "health": "Health Conditions",
+      "lifestyle": "Lifestyle",
+      "location": "Location",
+      "emergency": "Emergency Contact",
+      "preferences": "Preferences"
+    },
+    "fields": {
+      "phoneNumber": "Phone Number",
+      "gender": "Gender",
+      "age": "Age",
+      "dateOfBirth": "Date of Birth",
+      "weight": "Weight (kg)",
+      "height": "Height (cm)",
+      "existingConditions": "Existing Health Conditions",
+      "familyHistory": "Family History",
+      "allergies": "Allergies",
+      "medications": "Current Medications",
+      "dietType": "Diet Type",
+      "smokingStatus": "Smoking Status",
+      "alcoholConsumption": "Alcohol Consumption",
+      "physicalActivity": "Physical Activity Level",
+      "state": "State",
+      "district": "District",
+      "village": "Village/Town",
+      "pinCode": "PIN Code",
+      "emergencyContactName": "Emergency Contact Name",
+      "emergencyContactPhone": "Emergency Contact Phone",
+      "emergencyContactRelationship": "Relationship",
+      "profilePhoto": "Profile Photo",
+      "preferredAshaLanguage": "Preferred ASHA Language"
+    },
+    "placeholders": {
+      "phoneNumber": "Enter your phone number",
+      "age": "Enter your age",
+      "weight": "Enter weight in kg",
+      "height": "Enter height in cm",
+      "allergies": "List any allergies",
+      "medications": "List current medications",
+      "state": "Select your state",
+      "district": "Enter your district",
+      "village": "Enter village or town name",
+      "pinCode": "Enter PIN code",
+      "emergencyContactName": "Enter contact name",
+      "emergencyContactPhone": "Enter contact phone"
+    },
+    "options": {
+      "gender": {
+        "male": "Male",
+        "female": "Female",
+        "other": "Other"
+      },
+      "existingConditions": {
+        "diabetes": "Diabetes",
+        "hypertension": "Hypertension",
+        "none": "None",
+        "others": "Others"
+      },
+      "familyHistory": {
+        "diabetes": "Diabetes",
+        "hypertension": "Hypertension",
+        "heart_disease": "Heart Disease"
+      },
+      "dietType": {
+        "vegetarian": "Vegetarian",
+        "non_vegetarian": "Non-Vegetarian",
+        "vegan": "Vegan",
+        "other": "Other"
+      },
+      "smokingStatus": {
+        "yes": "Yes",
+        "no": "No",
+        "occasionally": "Occasionally"
+      },
+      "alcoholConsumption": {
+        "yes": "Yes",
+        "no": "No",
+        "occasionally": "Occasionally"
+      },
+      "physicalActivity": {
+        "sedentary": "Sedentary",
+        "moderate": "Moderate",
+        "active": "Active"
+      },
+      "relationship": {
+        "father": "Father",
+        "mother": "Mother",
+        "spouse": "Spouse",
+        "friend": "Friend",
+        "other": "Other"
+      }
+    },
+    "buttons": {
+      "saveProgress": "Save Progress",
+      "updateProfile": "Update Profile",
+      "skipForNow": "Skip for Now"
+    },
+    "messages": {
+      "profileUpdated": "Profile updated successfully!",
+      "completeProfile": "Please complete your profile to get better recommendations",
+      "profileIncomplete": "Your profile is {{percentage}}% complete"
+    }
+  }
+}
