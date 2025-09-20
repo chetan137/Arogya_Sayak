@@ -50,14 +50,8 @@ app.use(passport.session());
 
 // Debug middleware to log all requests
 app.use((req, res, next) => {
-  console.log(`🚀 ${req.method} ${req.url} - Headers: ${JSON.stringify(req.headers)}`);
+  console.log(`${req.method} ${req.url}`);
   next();
-});
-
-// Test route
-app.get('/test', (req, res) => {
-  console.log('TEST ROUTE HIT!');
-  res.json({ message: 'Test route works!' });
 });
 
 // Routes
@@ -83,7 +77,7 @@ app.use((req, res) => {
   res.status(404).json({ message: 'Route not found' });
 });
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running on port ${PORT}`);

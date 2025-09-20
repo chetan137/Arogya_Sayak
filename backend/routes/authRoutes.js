@@ -29,17 +29,6 @@ router.get('/verify-email', verifyEmail);
 router.get('/profile', authenticateToken, getProfile);
 router.post('/profile/update', authenticateToken, updateProfile);
 
-// Simple test route for PUT
-router.put('/test', (req, res) => {
-  console.log('PUT /api/auth/test hit!');
-  res.json({ message: 'PUT test successful' });
-});
-
-// Simple test route for POST
-router.post('/test', (req, res) => {
-  console.log('POST /api/auth/test hit!');
-  res.json({ message: 'POST test successful' });
-});
 
 router.post('/logout', logout);
 

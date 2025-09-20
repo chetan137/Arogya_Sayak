@@ -18,7 +18,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const { i18n } = useTranslation();
 
-  const API_BASE_URL = 'http://localhost:5000/api/auth';
+  const API_BASE_URL = 'http://localhost:5001/api/auth';
 
   // Configure axios defaults
   useEffect(() => {
