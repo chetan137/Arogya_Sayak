@@ -9,6 +9,10 @@ const passport = require('./config/passport');
 
 // Import routes
 const authRoutes = require('./routes/authRoutes');
+const workerRoutes = require('./routes/workerRoutes');
+const adminRoutes = require('./routes/adminRoutes');
+const healthRoutes = require('./routes/healthRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 const app = express();
 
@@ -56,6 +60,10 @@ app.use((req, res, next) => {
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/worker', workerRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/health', healthRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Health Check Route
 app.get('/health', (req, res) => {

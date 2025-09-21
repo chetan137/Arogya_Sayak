@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Worker = require('../models/Worker');
 const { sendVerificationEmail } = require('../utils/emailService');
 
 // JWT Helper Functions
@@ -46,6 +47,78 @@ const register = async (req, res) => {
     });
 
     await user.save();
+
+    // If user role is worker, create a worker entry
+    if (role === 'worker') {
+      const workerId = `worker_${user._id}`;
+
+      // Map user language to worker language format
+      let workerLanguage = 'english'; // default
+      if (language) {
+        switch (language) {
+          case 'en':
+            workerLanguage = 'english';
+            break;
+          case 'hi':
+            workerLanguage = 'hindi';
+            break;
+          case 'mr':
+            workerLanguage = 'marathi';
+            break;
+          case 'bn':
+            workerLanguage = 'bengali';
+            break;
+          case 'te':
+            workerLanguage = 'telugu';
+            break;
+          case 'ta':
+            workerLanguage = 'tamil';
+            break;
+          case 'gu':
+            workerLanguage = 'gujarati';
+            break;
+          case 'kn':
+            workerLanguage = 'kannada';
+            break;
+          case 'ml':
+            workerLanguage = 'malayalam';
+            break;
+          case 'pa':
+            workerLanguage = 'punjabi';
+            break;
+          case 'or':
+            workerLanguage = 'odia';
+            break;
+          case 'as':
+            workerLanguage = 'assamese';
+            break;
+          case 'ur':
+            workerLanguage = 'urdu';
+            break;
+          default:
+            workerLanguage = 'english';
+        }
+      }
+
+      const worker = new Worker({
+        _id: workerId,
+        name: user.name,
+        ashaId: `ASHA-${user._id.toString().slice(-6).toUpperCase()}`,
+        villages: [],
+        languages: [workerLanguage],
+        specializations: [],
+        rating: 0,
+        totalRatings: 0,
+        isActive: true,
+        availableHours: {
+          start: '09:00',
+          end: '18:00'
+        },
+        connectedUsers: [],
+        userId: user._id
+      });
+      await worker.save();
+    }
 
     // Send verification email
     await sendVerificationEmail(email, emailVerificationToken);

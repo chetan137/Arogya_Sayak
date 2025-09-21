@@ -5,7 +5,10 @@ import PrivateRoute from './components/PrivateRoute';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import AshaRegister from './pages/AshaRegister';
 import Dashboard from './pages/Dashboard';
+import AshaDashboard from './pages/AshaDashboard';
+import AdminDashboard from './pages/AdminDashboard';
 import UserProfile from './pages/UserProfile';
 
 function App() {
@@ -18,6 +21,7 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/asha/register" element={<AshaRegister />} />
 
             {/* Protected Routes */}
             <Route
@@ -33,6 +37,22 @@ function App() {
               element={
                 <PrivateRoute>
                   <UserProfile />
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/asha/dashboard"
+              element={
+                <PrivateRoute>
+                  <AshaDashboard />
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/admin/dashboard"
+              element={
+                <PrivateRoute>
+                  <AdminDashboard />
                 </PrivateRoute>
               }
             />

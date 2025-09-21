@@ -39,6 +39,14 @@ const Home = () => {
                   >
                     {t('navigation.dashboard')}
                   </Link>
+                  {user.role === 'admin' && (
+                    <Link
+                      to="/admin/dashboard"
+                      className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-500 hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-400"
+                    >
+                      Admin Panel
+                    </Link>
+                  )}
                   <button
                     onClick={logout}
                     className="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500"
@@ -120,6 +128,34 @@ const Home = () => {
                 </svg>
                 <h3 className="text-2xl font-bold">{t('home.hero.healthWellness')}</h3>
                 <p className="mt-2 text-lg">{t('home.hero.journeyStarts')}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ASHA Portal Section */}
+        <div className="py-12 bg-emerald-50">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center">
+              <h2 className="text-3xl font-extrabold text-gray-900 sm:text-4xl">
+                ASHA Worker Portal
+              </h2>
+              <p className="mt-4 text-xl text-gray-600">
+                Join as an Accredited Social Health Activist and help your community
+              </p>
+              <div className="mt-8 flex flex-col sm:flex-row gap-4 justify-center">
+                <Link
+                  to="/asha/register"
+                  className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500"
+                >
+                  Register as ASHA Worker
+                </Link>
+                <Link
+                  to="/login"
+                  className="inline-flex items-center px-6 py-3 border border-emerald-300 text-base font-medium rounded-md text-emerald-700 bg-white hover:bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500"
+                >
+                  ASHA Login
+                </Link>
               </div>
             </div>
           </div>

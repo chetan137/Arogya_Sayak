@@ -1,14 +1,615 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
+import axios from 'axios';
+import HealthDataForm from '../components/HealthDataForm';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [nearbyWorkers, setNearbyWorkers] = useState([]);
+  const [connectedWorkers, setConnectedWorkers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [showWorkers, setShowWorkers] = useState(false);
+  const [showHealthForm, setShowHealthForm] = useState(false);
+  const [healthRecords, setHealthRecords] = useState([]);
+  const [latestVitals, setLatestVitals] = useState(null);
+  const threeContainerRef = useRef(null);
+  const [chartTimeRange, setChartTimeRange] = useState('7d'); // 1d, 7d, 30d
+  const [selectedMetric, setSelectedMetric] = useState('all');
+
+  // Redirect users based on their role
+  useEffect(() => {
+    if (user) {
+      if (user.role === 'worker') {
+        navigate('/asha/dashboard');
+      } else if (user.role === 'admin') {
+        navigate('/admin/dashboard');
+      }
+    }
+  }, [user, navigate]);
 
   const handleLogout = () => {
     logout();
+  };
+
+  // Find nearby ASHA workers based on user's location and language
+  const findNearbyWorkers = async () => {
+    if (!user?.location?.state || !user?.language) {
+      alert('Please complete your profile with location and language information first.');
+      navigate('/profile');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Get workers matching user's state and language
+      const response = await axios.get('http://localhost:5000/api/worker', {
+        params: {
+          state: user.location.state,
+          isActive: true
+        }
+      });
+
+      console.log('API Response:', response.data);
+      console.log('All workers found:', response.data.workers);
+      console.log('User location:', user.location);
+      console.log('User language:', user.language);
+
+      // Show all workers first, then filter if needed
+      const allWorkers = response.data.workers || [];
+
+      // Map user language to worker language format
+      let userWorkerLanguage = 'english';
+      switch (user.language) {
+        case 'en': userWorkerLanguage = 'english'; break;
+        case 'hi': userWorkerLanguage = 'hindi'; break;
+        case 'mr': userWorkerLanguage = 'marathi'; break;
+        case 'bn': userWorkerLanguage = 'bengali'; break;
+        case 'te': userWorkerLanguage = 'telugu'; break;
+        case 'ta': userWorkerLanguage = 'tamil'; break;
+        case 'gu': userWorkerLanguage = 'gujarati'; break;
+        case 'kn': userWorkerLanguage = 'kannada'; break;
+        case 'ml': userWorkerLanguage = 'malayalam'; break;
+        case 'pa': userWorkerLanguage = 'punjabi'; break;
+        case 'or': userWorkerLanguage = 'odia'; break;
+        case 'as': userWorkerLanguage = 'assamese'; break;
+        case 'ur': userWorkerLanguage = 'urdu'; break;
+        default: userWorkerLanguage = 'english';
+      }
+
+      console.log('Mapped user language:', userWorkerLanguage);
+
+      // Filter workers by language match (more lenient filtering)
+      const matchingWorkers = allWorkers.filter(worker => {
+        console.log('Worker languages:', worker.languages);
+
+        // If worker has no languages defined, include them
+        if (!worker.languages || worker.languages.length === 0) {
+          return true;
+        }
+
+        // Check if worker speaks the user's language
+        return worker.languages.includes(userWorkerLanguage) || worker.languages.includes('english');
+      });
+
+      console.log('Language-matched workers:', matchingWorkers);
+
+      // Further filter by district if available
+      const nearestWorkers = user.location && user.location.district
+        ? matchingWorkers.filter(worker =>
+            worker.district && worker.district.toLowerCase().includes(user.location.district.toLowerCase())
+          )
+        : matchingWorkers;
+
+      console.log('District-filtered workers:', nearestWorkers);
+
+      // Use all workers if no matches found, otherwise use filtered results
+      const finalWorkers = nearestWorkers.length > 0 ? nearestWorkers : (matchingWorkers.length > 0 ? matchingWorkers : allWorkers);
+
+      console.log('Final workers to display:', finalWorkers);
+
+      setNearbyWorkers(finalWorkers);
+      setShowWorkers(true);
+    } catch (error) {
+      console.error('Error finding nearby workers:', error);
+      alert('Error finding nearby workers. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Connect to a worker
+  const connectToWorker = async (workerId) => {
+    try {
+      await axios.post(`http://localhost:5000/api/worker/${workerId}/connect`);
+      alert('Successfully connected to ASHA worker!');
+
+      // Update the connected workers list
+      const connectedWorker = nearbyWorkers.find(w => w._id === workerId);
+      if (connectedWorker) {
+        setConnectedWorkers(prev => [...prev, connectedWorker]);
+      }
+
+      // Remove from nearby workers
+      setNearbyWorkers(prev => prev.filter(w => w._id !== workerId));
+    } catch (error) {
+      console.error('Error connecting to worker:', error);
+      alert(error.response?.data?.message || 'Error connecting to worker. Please try again.');
+    }
+  };
+
+  // Disconnect from a worker
+  const disconnectFromWorker = async (workerId) => {
+    try {
+      await axios.delete(`http://localhost:5000/api/worker/${workerId}/connect`);
+      alert('Successfully disconnected from ASHA worker.');
+
+      // Remove from connected workers
+      setConnectedWorkers(prev => prev.filter(w => w._id !== workerId));
+    } catch (error) {
+      console.error('Error disconnecting from worker:', error);
+      alert('Error disconnecting from worker. Please try again.');
+    }
+  };
+
+  // Load connected workers and health data on component mount
+  useEffect(() => {
+    const loadConnectedWorkers = async () => {
+      try {
+        // Load all workers to check connections
+        const response = await axios.get('http://localhost:5000/api/worker');
+        const workers = response.data.workers || [];
+
+        console.log('All workers:', workers);
+        console.log('Current user ID:', user._id);
+
+        // Find workers that are connected to this user
+        const userConnectedWorkers = workers.filter(worker => {
+          console.log('Worker:', worker.name, 'Connected Users:', worker.connectedUsers);
+
+          // Check if connectedUsers array exists and includes current user
+          if (worker.connectedUsers && Array.isArray(worker.connectedUsers)) {
+            return worker.connectedUsers.some(connectedUserId => {
+              // Handle both string and ObjectId comparisons
+              const connectedUserStr = connectedUserId.toString();
+              const currentUserStr = user._id.toString();
+              return connectedUserStr === currentUserStr;
+            });
+          }
+          return false;
+        });
+
+        console.log('Filtered connected workers:', userConnectedWorkers);
+        setConnectedWorkers(userConnectedWorkers);
+
+        // If no workers found, let's also check from the connectToWorker calls
+        if (userConnectedWorkers.length === 0) {
+          console.log('No connected workers found, checking stored connections...');
+          // You might have local connections that haven't been persisted properly
+        }
+      } catch (error) {
+        console.error('Error loading connected workers:', error);
+        // Show user-friendly error
+        alert('Unable to load connected workers. Please try refreshing the page.');
+      }
+    };
+
+    const loadHealthData = async () => {
+      try {
+        // Load recent health records
+        const recordsResponse = await axios.get('http://localhost:5000/api/health/records');
+        setHealthRecords(recordsResponse.data.records || []);
+
+        // Load latest vitals
+        const vitalsResponse = await axios.get('http://localhost:5000/api/health/vitals/latest');
+        setLatestVitals(vitalsResponse.data.vitals);
+      } catch (error) {
+        console.error('Error loading health data:', error);
+      }
+    };
+
+    if (user && user.role === 'user') {
+      loadConnectedWorkers();
+      loadHealthData();
+    }
+  }, [user]);
+
+  // Handle health data form submission
+  const handleHealthDataSave = (savedData) => {
+    setHealthRecords(prev => [savedData.record, ...prev]);
+    setLatestVitals(savedData.record.vitals);
+    setShowHealthForm(false);
+  };
+
+  // Calculate health score based on recent vitals
+  const calculateHealthScore = () => {
+    if (!latestVitals) return 85; // Default score
+
+    let score = 100;
+
+    // Blood pressure scoring
+    if (latestVitals.bloodPressure?.systolic) {
+      if (latestVitals.bloodPressure.systolic > 140 || latestVitals.bloodPressure.systolic < 90) score -= 15;
+      else if (latestVitals.bloodPressure.systolic > 130 || latestVitals.bloodPressure.systolic < 100) score -= 10;
+    }
+
+    // Heart rate scoring
+    if (latestVitals.heartRate) {
+      if (latestVitals.heartRate > 100 || latestVitals.heartRate < 60) score -= 10;
+      else if (latestVitals.heartRate > 90 || latestVitals.heartRate < 70) score -= 5;
+    }
+
+    // Blood sugar scoring
+    if (latestVitals.bloodSugar?.fasting) {
+      if (latestVitals.bloodSugar.fasting > 126) score -= 15;
+      else if (latestVitals.bloodSugar.fasting > 100) score -= 10;
+    }
+
+    // BMI scoring
+    if (latestVitals.weight && latestVitals.height) {
+      const bmi = latestVitals.weight / ((latestVitals.height/100) ** 2);
+      if (bmi > 30 || bmi < 18.5) score -= 10;
+      else if (bmi > 25 || bmi < 20) score -= 5;
+    }
+
+    return Math.max(score, 0);
+  };
+
+  // Handle SOS emergency
+  const handleSOS = async () => {
+    try {
+      // Create emergency notification for all connected workers
+      for (const worker of connectedWorkers) {
+        await axios.post('http://localhost:5000/api/notifications', {
+          workerId: worker._id,
+          type: 'emergency',
+          title: '🆘 EMERGENCY - Immediate Attention Required',
+          message: `${user.name} has triggered an emergency alert. Critical vital signs detected. Location: ${user.location?.district || 'Not specified'}, ${user.location?.state || 'Not specified'}`,
+          data: {
+            userId: user._id,
+            urgency: 'emergency',
+            actionRequired: true,
+            vitals: latestVitals,
+            userLocation: user.location,
+            userPhone: user.phone,
+            timestamp: new Date().toISOString()
+          }
+        });
+      }
+
+      // Show emergency contacts
+      const emergencyServices = [
+        { name: 'Ambulance', number: '108', type: 'Medical Emergency' },
+        { name: 'Police', number: '100', type: 'Police Emergency' },
+        { name: 'Fire Service', number: '101', type: 'Fire Emergency' },
+        { name: 'Women Helpline', number: '1091', type: 'Women Safety' }
+      ];
+
+      const contactList = emergencyServices.map(service =>
+        `${service.name}: ${service.number} (${service.type})`
+      ).join('\n');
+
+      const userInfo = `
+Your Information:
+Name: ${user.name}
+Location: ${user.location?.district || 'Not specified'}, ${user.location?.state || 'Not specified'}
+Phone: ${user.phone || 'Not provided'}
+
+Critical Health Parameters:
+${latestVitals.bloodPressure?.systolic > 140 ? `⚠️ High Blood Pressure: ${latestVitals.bloodPressure.systolic}/${latestVitals.bloodPressure.diastolic}` : ''}
+${latestVitals.heartRate > 100 ? `⚠️ High Heart Rate: ${latestVitals.heartRate} BPM` : ''}
+${latestVitals.temperature > 100.4 ? `⚠️ High Temperature: ${latestVitals.temperature}°F` : ''}
+${latestVitals.bloodSugar?.fasting > 126 ? `⚠️ High Blood Sugar: ${latestVitals.bloodSugar.fasting} mg/dL` : ''}
+
+Emergency Services:
+${contactList}
+
+Your connected ASHA workers have been notified automatically.
+      `;
+
+      alert(`🆘 EMERGENCY ALERT SENT!\n\n${userInfo}`);
+
+    } catch (error) {
+      console.error('Error sending SOS alert:', error);
+      alert('⚠️ Error sending emergency alert. Please call 108 directly for medical emergency.');
+    }
+  };
+
+  // Enhanced chart rendering functions with time range support
+  const renderEnhancedBloodPressureChart = () => {
+    const data = getFilteredData('bloodPressure')
+      .filter(record => record.vitals?.bloodPressure?.systolic);
+
+    if (data.length === 0) {
+      return (
+        <div className="flex flex-col items-center justify-center h-full text-gray-500 bg-gray-50 rounded-lg">
+          <svg className="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+          </svg>
+          <p className="text-lg font-medium text-gray-700 mb-2">No Blood Pressure Data</p>
+          <p className="text-sm text-gray-500 text-center">Start recording your blood pressure to see trends here</p>
+          <button
+            onClick={() => setShowHealthForm(true)}
+            className="mt-4 px-4 py-2 bg-emerald-500 text-white rounded-md hover:bg-emerald-600 text-sm"
+          >
+            Add Health Data
+          </button>
+        </div>
+      );
+    }
+
+    const maxSystolic = Math.max(...data.map(d => d.vitals.bloodPressure.systolic));
+    const minSystolic = Math.min(...data.map(d => d.vitals.bloodPressure.systolic));
+    const maxDiastolic = Math.max(...data.map(d => d.vitals.bloodPressure.diastolic));
+    const minDiastolic = Math.min(...data.map(d => d.vitals.bloodPressure.diastolic));
+
+    return (
+      <div className="space-y-4">
+        {data.map((record, index) => {
+          const systolic = record.vitals.bloodPressure.systolic;
+          const diastolic = record.vitals.bloodPressure.diastolic;
+          const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+
+          return (
+            <div key={index} className="flex items-center space-x-3">
+              <div className="w-16 text-xs text-gray-600">{date}</div>
+              <div className="flex-1 flex items-center space-x-2">
+                <div
+                  className="bg-red-500 h-6 rounded flex items-center justify-center text-white text-xs font-medium"
+                  style={{ width: `${(systolic - 80) * 2}px`, minWidth: '40px' }}
+                >
+                  {systolic}
+                </div>
+                <div
+                  className="bg-red-300 h-4 rounded flex items-center justify-center text-gray-700 text-xs"
+                  style={{ width: `${(diastolic - 40) * 2}px`, minWidth: '30px' }}
+                >
+                  {diastolic}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <div className="text-xs text-gray-500 mt-2">
+          <span className="inline-block w-4 h-4 bg-red-500 rounded mr-1"></span>Systolic
+          <span className="inline-block w-4 h-4 bg-red-300 rounded mr-1 ml-4"></span>Diastolic
+        </div>
+      </div>
+    );
+  };
+
+  const renderEnhancedWeightChart = () => {
+    const data = getFilteredData('weight')
+      .filter(record => record.vitals?.weight);
+
+    if (data.length === 0) {
+      return (
+        <div className="flex items-center justify-center h-full text-gray-500">
+          <p>No weight data available</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-4">
+        {data.map((record, index) => {
+          const weight = record.vitals.weight;
+          const height = record.vitals.height;
+          const bmi = height ? (weight / ((height/100) ** 2)).toFixed(1) : null;
+          const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+
+          return (
+            <div key={index} className="flex items-center space-x-3">
+              <div className="w-16 text-xs text-gray-600">{date}</div>
+              <div className="flex-1 flex items-center space-x-4">
+                <div className="flex items-center space-x-2">
+                  <div
+                    className="bg-green-500 h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2"
+                  >
+                    {weight} kg
+                  </div>
+                  {bmi && (
+                    <div
+                      className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                        bmi < 18.5 ? 'bg-blue-500' :
+                        bmi < 25 ? 'bg-green-500' :
+                        bmi < 30 ? 'bg-yellow-500' : 'bg-red-500'
+                      }`}
+                    >
+                      BMI: {bmi}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderEnhancedBloodSugarChart = () => {
+    const data = getFilteredData('bloodSugar')
+      .filter(record => record.vitals?.bloodSugar?.fasting || record.vitals?.bloodSugar?.random);
+
+    if (data.length === 0) {
+      return (
+        <div className="flex items-center justify-center h-full text-gray-500">
+          <p>No blood sugar data available</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-4">
+        {data.map((record, index) => {
+          const fasting = record.vitals.bloodSugar?.fasting;
+          const random = record.vitals.bloodSugar?.random;
+          const postMeal = record.vitals.bloodSugar?.postMeal;
+          const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+
+          return (
+            <div key={index} className="flex items-center space-x-3">
+              <div className="w-16 text-xs text-gray-600">{date}</div>
+              <div className="flex-1 flex items-center space-x-2">
+                {fasting && (
+                  <div
+                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                      fasting > 126 ? 'bg-red-500' : fasting > 100 ? 'bg-yellow-500' : 'bg-green-500'
+                    }`}
+                  >
+                    F: {fasting}
+                  </div>
+                )}
+                {postMeal && (
+                  <div
+                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                      postMeal > 200 ? 'bg-red-500' : postMeal > 140 ? 'bg-yellow-500' : 'bg-green-500'
+                    }`}
+                  >
+                    PM: {postMeal}
+                  </div>
+                )}
+                {random && (
+                  <div
+                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                      random > 200 ? 'bg-red-500' : random > 140 ? 'bg-yellow-500' : 'bg-green-500'
+                    }`}
+                  >
+                    R: {random}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        <div className="text-xs text-gray-500 mt-2">
+          F: Fasting, PM: Post Meal, R: Random (mg/dL)
+        </div>
+      </div>
+    );
+  };
+
+  const renderEnhancedVitalSignsChart = () => {
+    const data = getFilteredData('heartRate')
+      .filter(record => record.vitals?.heartRate || record.vitals?.temperature);
+
+    if (data.length === 0) {
+      return (
+        <div className="flex items-center justify-center h-full text-gray-500">
+          <p>No vital signs data available</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-4">
+        {data.map((record, index) => {
+          const heartRate = record.vitals.heartRate;
+          const temperature = record.vitals.temperature;
+          const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+
+          return (
+            <div key={index} className="flex items-center space-x-3">
+              <div className="w-16 text-xs text-gray-600">{date}</div>
+              <div className="flex-1 flex items-center space-x-2">
+                {heartRate && (
+                  <div
+                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                      heartRate > 100 || heartRate < 60 ? 'bg-red-500' :
+                      heartRate > 90 || heartRate < 70 ? 'bg-yellow-500' : 'bg-green-500'
+                    }`}
+                  >
+                    ♥ {heartRate} BPM
+                  </div>
+                )}
+                {temperature && (
+                  <div
+                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                      temperature > 100.4 ? 'bg-red-500' :
+                      temperature > 99.5 ? 'bg-yellow-500' : 'bg-green-500'
+                    }`}
+                  >
+                    🌡 {temperature}°F
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  // Helper function to get metric counts
+  const getMetricCount = (metric) => {
+    if (!healthRecords.length) return 0;
+
+    return healthRecords.filter(record => {
+      switch (metric) {
+        case 'bloodPressure':
+          return record.vitals?.bloodPressure?.systolic || record.vitals?.bloodPressure?.diastolic;
+        case 'heartRate':
+          return record.vitals?.heartRate;
+        case 'bloodSugar':
+          return record.vitals?.bloodSugar?.fasting || record.vitals?.bloodSugar?.random || record.vitals?.bloodSugar?.postMeal;
+        case 'weight':
+          return record.vitals?.weight;
+        default:
+          return false;
+      }
+    }).length;
+  };
+
+  // Enhanced chart rendering with time range support
+  const getFilteredData = (metric) => {
+    const now = new Date();
+    const cutoffDate = new Date();
+
+    switch (chartTimeRange) {
+      case '1d':
+        cutoffDate.setDate(now.getDate() - 1);
+        break;
+      case '7d':
+        cutoffDate.setDate(now.getDate() - 7);
+        break;
+      case '30d':
+        cutoffDate.setDate(now.getDate() - 30);
+        break;
+      case '90d':
+        cutoffDate.setDate(now.getDate() - 90);
+        break;
+      default:
+        cutoffDate.setDate(now.getDate() - 7);
+    }
+
+    return healthRecords
+      .filter(record => {
+        const recordDate = new Date(record.recordDate);
+        return recordDate >= cutoffDate;
+      })
+      .filter(record => {
+        if (selectedMetric === 'all') return true;
+
+        switch (selectedMetric) {
+          case 'bloodPressure':
+            return record.vitals?.bloodPressure?.systolic;
+          case 'heartRate':
+            return record.vitals?.heartRate;
+          case 'bloodSugar':
+            return record.vitals?.bloodSugar?.fasting || record.vitals?.bloodSugar?.random;
+          case 'weight':
+            return record.vitals?.weight;
+          case 'temperature':
+            return record.vitals?.temperature;
+          default:
+            return true;
+        }
+      })
+      .reverse();
   };
 
   return (
@@ -54,53 +655,441 @@ const Dashboard = () => {
         <div className="px-4 py-6 sm:px-0">
           <div className="border-4 border-dashed border-gray-200 rounded-lg min-h-96">
             <div className="p-8">
-              <div className="text-center">
-                <h2 className="text-2xl font-bold text-gray-900 mb-4">
-                  Dashboard
-                </h2>
-                <p className="text-gray-600 mb-8">
-                  Welcome to your Aarogya Sahayak dashboard. This is a protected area that requires authentication.
-                </p>
-              </div>
+              {/* Three.js Animation Header with Date */}
+              <div className="relative bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-500 rounded-2xl p-8 mb-8 overflow-hidden">
+                <div className="absolute inset-0 opacity-20" ref={threeContainerRef}></div>
+                <div className="relative z-10 text-center text-white">
+                  <div className="flex justify-between items-start mb-4">
+                    <div className="text-left">
+                      <div className="text-lg font-semibold">Today's Date</div>
+                      <div className="text-2xl font-bold">
+                        {new Date().toLocaleDateString('en-IN', {
+                          weekday: 'long',
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric'
+                        })}
+                      </div>
+                      <div className="text-sm opacity-90">
+                        {new Date().toLocaleTimeString('en-IN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true
+                        })}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-lg font-semibold">Health Status</div>
+                      <div className={`text-2xl font-bold ${calculateHealthScore() >= 80 ? 'text-green-300' : calculateHealthScore() >= 60 ? 'text-yellow-300' : 'text-red-300'}`}>
+                        {calculateHealthScore() >= 80 ? '😊 Good' : calculateHealthScore() >= 60 ? '😐 Fair' : '😟 Needs Attention'}
+                      </div>
+                      <div className="text-sm opacity-90">Score: {calculateHealthScore()}%</div>
+                    </div>
+                  </div>
 
-              {/* User Info Card */}
-              <div className="bg-white overflow-hidden shadow rounded-lg max-w-md mx-auto">
-                <div className="px-4 py-5 sm:p-6">
-                  <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">
-                    Your Profile
-                  </h3>
-                  <div className="space-y-3">
-                    <div>
-                      <dt className="text-sm font-medium text-gray-500">Name</dt>
-                      <dd className="mt-1 text-sm text-gray-900">{user?.name}</dd>
+                  <h2 className="text-4xl font-bold mb-2 text-white">
+                    🏥 Aarogya Sahayak Health Dashboard
+                  </h2>
+                  <p className="text-xl text-white">
+                    Welcome back, <span className="font-bold text-yellow-200">{user?.name}</span> - Track your health journey with advanced analytics
+                  </p>
+                  <div className="flex justify-center space-x-4 mt-4">
+                    <div className="flex items-center space-x-2 bg-white bg-opacity-20 rounded-full px-4 py-2">
+                      <div className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></div>
+                      <span className="text-sm text-white">Real-time Monitoring</span>
                     </div>
-                    <div>
-                      <dt className="text-sm font-medium text-gray-500">Email</dt>
-                      <dd className="mt-1 text-sm text-gray-900">{user?.email}</dd>
+                    <div className="flex items-center space-x-2 bg-white bg-opacity-20 rounded-full px-4 py-2">
+                      <div className="w-3 h-3 bg-blue-400 rounded-full animate-pulse"></div>
+                      <span className="text-sm text-white">AI Health Analysis</span>
                     </div>
-                    <div>
-                      <dt className="text-sm font-medium text-gray-500">Role</dt>
-                      <dd className="mt-1 text-sm text-gray-900">{user?.role || 'User'}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-sm font-medium text-gray-500">Account Status</dt>
-                      <dd className="mt-1">
-                        <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                          user?.isVerified
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-yellow-100 text-yellow-800'
-                        }`}>
-                          {user?.isVerified ? t('dashboard.profile.verified') : t('dashboard.profile.pendingVerification')}
-                        </span>
-                      </dd>
+                    <div className="flex items-center space-x-2 bg-white bg-opacity-20 rounded-full px-4 py-2">
+                      <div className="w-3 h-3 bg-purple-400 rounded-full animate-pulse"></div>
+                      <span className="text-sm text-white">Emergency Support</span>
                     </div>
                   </div>
                 </div>
               </div>
 
+            {/* Infinite Horizontal Video Section */}
+<div className="mb-8 bg-black rounded-xl overflow-hidden relative" style={{ height: '8rem' }}>
+  <div className="relative w-full h-full">
+
+    {/* Background Video */}
+    <video
+      className="absolute inset-0 w-full h-full object-cover"
+      src="v1.mp4" // put your video file in public/videos
+      autoPlay
+      loop
+      muted
+      playsInline
+    />
+
+    {/* Overlay (for dark tint if needed) */}
+    <div className="absolute inset-0 bg-black/40" />
+
+    {/* Foreground Content */}
+    <div className="relative flex items-center justify-center h-full">
+      <div className="flex space-x-8 animate-marquee">
+
+        <div className="flex items-center space-x-2 text-white">
+          <div className="w-8 h-8 bg-red-500 rounded-full flex items-center justify-center">
+            <span className="text-white text-sm">🫀</span>
+          </div>
+          <span className="text-lg font-medium">Heart Rate Monitoring</span>
+        </div>
+
+        <div className="flex items-center space-x-2 text-white">
+          <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
+            <span className="text-white text-sm">🩸</span>
+          </div>
+          <span className="text-lg font-medium">Blood Pressure Tracking</span>
+        </div>
+
+        <div className="flex items-center space-x-2 text-white">
+          <div className="w-8 h-8 bg-yellow-500 rounded-full flex items-center justify-center">
+            <span className="text-white text-sm">🍯</span>
+          </div>
+          <span className="text-lg font-medium">Blood Sugar Analysis</span>
+        </div>
+
+        <div className="flex items-center space-x-2 text-white">
+          <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center">
+            <span className="text-white text-sm">⚖️</span>
+          </div>
+          <span className="text-lg font-medium">Weight Management</span>
+        </div>
+
+        <div className="flex items-center space-x-2 text-white">
+          <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center">
+            <span className="text-white text-sm">🩺</span>
+          </div>
+          <span className="text-lg font-medium">ASHA Worker Support</span>
+        </div>
+
+        <div className="flex items-center space-x-2 text-white">
+          <div className="w-8 h-8 bg-orange-500 rounded-full flex items-center justify-center">
+            <span className="text-white text-sm">🆘</span>
+          </div>
+          <span className="text-lg font-medium">Emergency Response</span>
+        </div>
+
+        <div className="flex items-center space-x-2 text-white">
+          <div className="w-8 h-8 bg-teal-500 rounded-full flex items-center justify-center">
+            <span className="text-white text-sm">📊</span>
+          </div>
+          <span className="text-lg font-medium">Health Analytics</span>
+        </div>
+
+        <div className="flex items-center space-x-2 text-white">
+          <div className="w-8 h-8 bg-indigo-500 rounded-full flex items-center justify-center">
+            <span className="text-white text-sm">🏥</span>
+          </div>
+          <span className="text-lg font-medium">Hospital Integration</span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+
+              {/* Emergency SOS Button */}
+              {latestVitals && (
+                (latestVitals.bloodPressure?.systolic > 140 || latestVitals.bloodPressure?.diastolic > 90 ||
+                 latestVitals.heartRate > 100 || latestVitals.temperature > 100.4 ||
+                 latestVitals.bloodSugar?.fasting > 126 || latestVitals.bloodSugar?.random > 200) && (
+                  <div className="mb-6">
+                    <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center">
+                          <div className="flex-shrink-0">
+                            <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                            </svg>
+                          </div>
+                          <div className="ml-3">
+                            <h3 className="text-sm font-medium text-red-800">Health Alert Detected</h3>
+                            <p className="text-sm text-red-700">Your vital signs are showing concerning values. Consider seeking immediate medical attention.</p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleSOS()}
+                          className="ml-4 px-4 py-2 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 animate-pulse"
+                        >
+                          🆘 SOS - Get Help
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              )}
+
+              {/* Health Summary Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <div className="bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg p-6 text-white">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-blue-100 text-sm">Total Records</p>
+                      <p className="text-2xl font-bold">{healthRecords.length}</p>
+                    </div>
+                    <div className="bg-blue-400 rounded-full p-3">
+                      <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-6 text-white">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-green-100 text-sm">Latest BMI</p>
+                      <p className="text-2xl font-bold">
+                        {latestVitals?.weight && latestVitals?.height
+                          ? ((latestVitals.weight / ((latestVitals.height/100) ** 2)).toFixed(1))
+                          : '--'
+                        }
+                      </p>
+                    </div>
+                    <div className="bg-green-400 rounded-full p-3">
+                      <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-r from-purple-500 to-purple-600 rounded-lg p-6 text-white cursor-pointer hover:shadow-lg transition-shadow"
+                     onClick={() => {
+                       console.log('Refreshing connected workers...');
+                       if (user) {
+                         const loadConnectedWorkers = async () => {
+                           try {
+                             const response = await axios.get('http://localhost:5000/api/worker');
+                             const workers = response.data.workers || [];
+                             const userConnectedWorkers = workers.filter(worker => {
+                               if (worker.connectedUsers && Array.isArray(worker.connectedUsers)) {
+                                 return worker.connectedUsers.some(connectedUserId => {
+                                   const connectedUserStr = connectedUserId.toString();
+                                   const currentUserStr = user._id.toString();
+                                   return connectedUserStr === currentUserStr;
+                                 });
+                               }
+                               return false;
+                             });
+                             setConnectedWorkers(userConnectedWorkers);
+                             console.log('Connected workers refreshed:', userConnectedWorkers);
+                           } catch (error) {
+                             console.error('Error refreshing connected workers:', error);
+                           }
+                         };
+                         loadConnectedWorkers();
+                       }
+                     }}>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-purple-100 text-sm">Connected Workers</p>
+                      <p className="text-2xl font-bold">{connectedWorkers.length}</p>
+                      <p className="text-xs text-purple-200 mt-1">Click to refresh</p>
+                    </div>
+                    <div className="bg-purple-400 rounded-full p-3">
+                      <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM9 7a1 1 0 002 0 1 1 0 00-2 0zM7 10a2 2 0 012-2v0a2 2 0 012 2v0a2 2 0 01-2 2v0a2 2 0 01-2-2v0z"/>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-r from-orange-500 to-orange-600 rounded-lg p-6 text-white">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-orange-100 text-sm">Health Score</p>
+                      <p className="text-2xl font-bold">{calculateHealthScore()}%</p>
+                    </div>
+                    <div className="bg-orange-400 rounded-full p-3">
+                      <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Chart Controls */}
+              {healthRecords.length > 0 && (
+                <div className="bg-white rounded-lg shadow p-6 mb-8">
+                  <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
+                    <h3 className="text-lg font-semibold text-gray-900 mb-4 md:mb-0">Health Analytics Dashboard</h3>
+                    <div className="flex flex-col md:flex-row space-y-2 md:space-y-0 md:space-x-4">
+                      <div className="flex items-center space-x-2">
+                        <label className="text-sm font-medium text-gray-700">Time Range:</label>
+                        <select
+                          value={chartTimeRange}
+                          onChange={(e) => setChartTimeRange(e.target.value)}
+                          className="px-3 py-1 border border-gray-300 rounded-md text-sm"
+                        >
+                          <option value="1d">Last 24 Hours</option>
+                          <option value="7d">Last 7 Days</option>
+                          <option value="30d">Last 30 Days</option>
+                          <option value="90d">Last 3 Months</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <label className="text-sm font-medium text-gray-700">Metric:</label>
+                        <select
+                          value={selectedMetric}
+                          onChange={(e) => setSelectedMetric(e.target.value)}
+                          className="px-3 py-1 border border-gray-300 rounded-md text-sm"
+                        >
+                          <option value="all">All Metrics</option>
+                          <option value="bloodPressure">Blood Pressure</option>
+                          <option value="heartRate">Heart Rate</option>
+                          <option value="bloodSugar">Blood Sugar</option>
+                          <option value="weight">Weight & BMI</option>
+                          <option value="temperature">Temperature</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Health Stats Summary */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="text-center p-3 bg-red-50 rounded-lg">
+                      <div className="text-2xl font-bold text-red-600">{getMetricCount('bloodPressure')}</div>
+                      <div className="text-sm text-red-700">BP Records</div>
+                    </div>
+                    <div className="text-center p-3 bg-blue-50 rounded-lg">
+                      <div className="text-2xl font-bold text-blue-600">{getMetricCount('heartRate')}</div>
+                      <div className="text-sm text-blue-700">HR Records</div>
+                    </div>
+                    <div className="text-center p-3 bg-yellow-50 rounded-lg">
+                      <div className="text-2xl font-bold text-yellow-600">{getMetricCount('bloodSugar')}</div>
+                      <div className="text-sm text-yellow-700">Sugar Records</div>
+                    </div>
+                    <div className="text-center p-3 bg-green-50 rounded-lg">
+                      <div className="text-2xl font-bold text-green-600">{getMetricCount('weight')}</div>
+                      <div className="text-sm text-green-700">Weight Records</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Enhanced Health Charts Section */}
+              {healthRecords.length > 0 && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                  {/* Blood Pressure Trend */}
+                  {(selectedMetric === 'all' || selectedMetric === 'bloodPressure') && (
+                    <div className="bg-white rounded-lg shadow p-6">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                        Blood Pressure Trend ({chartTimeRange === '1d' ? 'Last 24 Hours' : chartTimeRange === '7d' ? 'Last 7 Days' : chartTimeRange === '30d' ? 'Last 30 Days' : 'Last 3 Months'})
+                      </h3>
+                      <div className="h-64">
+                        {renderEnhancedBloodPressureChart()}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Weight & BMI Trend */}
+                  {(selectedMetric === 'all' || selectedMetric === 'weight') && (
+                    <div className="bg-white rounded-lg shadow p-6">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                        Weight & BMI Tracking ({chartTimeRange === '1d' ? 'Last 24 Hours' : chartTimeRange === '7d' ? 'Last 7 Days' : chartTimeRange === '30d' ? 'Last 30 Days' : 'Last 3 Months'})
+                      </h3>
+                      <div className="h-64">
+                        {renderEnhancedWeightChart()}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Blood Sugar Trend */}
+                  {(selectedMetric === 'all' || selectedMetric === 'bloodSugar') && (
+                    <div className="bg-white rounded-lg shadow p-6">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                        Blood Sugar Levels ({chartTimeRange === '1d' ? 'Last 24 Hours' : chartTimeRange === '7d' ? 'Last 7 Days' : chartTimeRange === '30d' ? 'Last 30 Days' : 'Last 3 Months'})
+                      </h3>
+                      <div className="h-64">
+                        {renderEnhancedBloodSugarChart()}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Heart Rate & Temperature */}
+                  {(selectedMetric === 'all' || selectedMetric === 'heartRate' || selectedMetric === 'temperature') && (
+                    <div className="bg-white rounded-lg shadow p-6">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                        Heart Rate & Temperature ({chartTimeRange === '1d' ? 'Last 24 Hours' : chartTimeRange === '7d' ? 'Last 7 Days' : chartTimeRange === '30d' ? 'Last 30 Days' : 'Last 3 Months'})
+                      </h3>
+                      <div className="h-64">
+                        {renderEnhancedVitalSignsChart()}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Health Records Timeline */}
+              {healthRecords.length > 0 && (
+                <div className="bg-white rounded-lg shadow mb-8">
+                  <div className="px-6 py-4 border-b border-gray-200">
+                    <h3 className="text-lg font-semibold text-gray-900">Recent Health Records</h3>
+                  </div>
+                  <div className="p-6">
+                    <div className="space-y-4 max-h-96 overflow-y-auto">
+                      {healthRecords.slice(0, 10).map((record, index) => (
+                        <div key={record._id} className="flex items-start space-x-4 p-4 bg-gray-50 rounded-lg">
+                          <div className="flex-shrink-0">
+                            <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
+                              <span className="text-emerald-600 font-medium">{index + 1}</span>
+                            </div>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between">
+                              <p className="text-sm font-medium text-gray-900">
+                                {record.recordType.charAt(0).toUpperCase() + record.recordType.slice(1)} Record
+                              </p>
+                              <p className="text-sm text-gray-500">
+                                {new Date(record.recordDate).toLocaleDateString('en-IN')}
+                              </p>
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {record.vitals?.bloodPressure?.systolic && (
+                                <span className="inline-flex px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">
+                                  BP: {record.vitals.bloodPressure.systolic}/{record.vitals.bloodPressure.diastolic}
+                                </span>
+                              )}
+                              {record.vitals?.heartRate && (
+                                <span className="inline-flex px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded">
+                                  HR: {record.vitals.heartRate} BPM
+                                </span>
+                              )}
+                              {record.vitals?.weight && (
+                                <span className="inline-flex px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded">
+                                  Weight: {record.vitals.weight} kg
+                                </span>
+                              )}
+                              {record.vitals?.bloodSugar?.fasting && (
+                                <span className="inline-flex px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded">
+                                  Sugar: {record.vitals.bloodSugar.fasting} mg/dL
+                                </span>
+                              )}
+                            </div>
+                            {record.symptoms?.length > 0 && (
+                              <p className="mt-2 text-sm text-gray-600">
+                                Symptoms: {record.symptoms.map(s => s.symptom).join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Quick Actions */}
               <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-white overflow-hidden shadow rounded-lg">
+                <div className="bg-white overflow-hidden shadow rounded-lg cursor-pointer hover:shadow-md transition-shadow"
+                     onClick={() => setShowHealthForm(true)}>
                   <div className="p-5">
                     <div className="flex items-center">
                       <div className="flex-shrink-0">
@@ -114,10 +1103,17 @@ const Dashboard = () => {
                             Health Records
                           </dt>
                           <dd className="text-lg font-medium text-gray-900">
-                            0
+                            {healthRecords.length}
                           </dd>
                         </dl>
                       </div>
+                    </div>
+                  </div>
+                  <div className="bg-emerald-50 px-5 py-3">
+                    <div className="text-sm">
+                      <button className="font-medium text-emerald-700 hover:text-emerald-900">
+                        Add Health Data
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -166,10 +1162,497 @@ const Dashboard = () => {
                   </div>
                 </div>
               </div>
+
+              {/* Latest Health Data Section */}
+              {latestVitals && (
+                <div className="mt-8">
+                  <div className="bg-white shadow rounded-lg p-6">
+                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Latest Health Vitals</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {latestVitals.bloodPressure && (latestVitals.bloodPressure.systolic || latestVitals.bloodPressure.diastolic) && (
+                        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                          <div className="text-sm font-medium text-red-700">Blood Pressure</div>
+                          <div className="text-lg font-semibold text-red-900">
+                            {latestVitals.bloodPressure.systolic || '--'}/{latestVitals.bloodPressure.diastolic || '--'} mmHg
+                          </div>
+                        </div>
+                      )}
+                      {latestVitals.heartRate && (
+                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                          <div className="text-sm font-medium text-blue-700">Heart Rate</div>
+                          <div className="text-lg font-semibold text-blue-900">{latestVitals.heartRate} BPM</div>
+                        </div>
+                      )}
+                      {latestVitals.bloodSugar && (latestVitals.bloodSugar.fasting || latestVitals.bloodSugar.random) && (
+                        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                          <div className="text-sm font-medium text-yellow-700">Blood Sugar</div>
+                          <div className="text-lg font-semibold text-yellow-900">
+                            {latestVitals.bloodSugar.fasting ? `${latestVitals.bloodSugar.fasting} (F)` :
+                             latestVitals.bloodSugar.random ? `${latestVitals.bloodSugar.random} (R)` : '--'} mg/dL
+                          </div>
+                        </div>
+                      )}
+                      {latestVitals.weight && (
+                        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                          <div className="text-sm font-medium text-green-700">Weight</div>
+                          <div className="text-lg font-semibold text-green-900">{latestVitals.weight} kg</div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Enhanced ASHA Worker Connection Section */}
+              <div className="mt-8">
+                <div className="bg-white shadow rounded-lg p-6">
+                  <div className="flex justify-between items-center mb-6">
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900">ASHA Worker Network</h3>
+                      <p className="text-sm text-gray-600">Connect with qualified healthcare workers in your area</p>
+                    </div>
+                    <div className="flex space-x-2">
+                      <button
+                        onClick={findNearbyWorkers}
+                        disabled={loading}
+                        className={`px-4 py-2 rounded-md text-white font-medium flex items-center space-x-2 ${
+                          loading
+                            ? 'bg-gray-400 cursor-not-allowed'
+                            : 'bg-emerald-500 hover:bg-emerald-600'
+                        }`}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <span>{loading ? 'Finding Workers...' : 'Find Nearby Workers'}</span>
+                      </button>
+
+                      {/* Debug Button */}
+                      <button
+                        onClick={() => {
+                          console.log('=== DEBUG INFO ===');
+                          console.log('User ID:', user?._id);
+                          console.log('Connected Workers State:', connectedWorkers);
+                          console.log('Health Records:', healthRecords);
+                          console.log('Latest Vitals:', latestVitals);
+                          alert(`Debug Info:
+User ID: ${user?._id}
+Connected Workers: ${connectedWorkers.length}
+Health Records: ${healthRecords.length}
+Latest Vitals: ${latestVitals ? 'Available' : 'None'}
+
+Check console for detailed logs.`);
+                        }}
+                        className="px-3 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 text-sm"
+                      >
+                        🔍 Debug
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Connected Workers - Enhanced Display */}
+                  {connectedWorkers.length > 0 ? (
+                    <div className="mb-6">
+                      <div className="flex items-center justify-between mb-4">
+                        <h4 className="text-md font-medium text-gray-900 flex items-center">
+                          <div className="w-3 h-3 bg-green-500 rounded-full mr-2 animate-pulse"></div>
+                          Your Connected ASHA Workers ({connectedWorkers.length})
+                        </h4>
+                        <div className="text-sm text-gray-500">
+                          Last updated: {new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {connectedWorkers.map((worker) => (
+                          <div key={worker._id} className="border border-emerald-200 rounded-lg p-4 bg-gradient-to-br from-emerald-50 to-emerald-100 hover:shadow-md transition-shadow">
+                            <div className="flex justify-between items-start mb-3">
+                              <div className="flex items-center space-x-3">
+                                <div className="w-10 h-10 bg-emerald-500 rounded-full flex items-center justify-center">
+                                  <span className="text-white font-bold text-sm">
+                                    {worker.name?.charAt(0).toUpperCase() || 'A'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <h5 className="font-semibold text-gray-900">{worker.name || 'ASHA Worker'}</h5>
+                                  <p className="text-xs text-gray-600">ID: {worker.ashaId || 'N/A'}</p>
+                                </div>
+                              </div>
+                              <div className="flex flex-col items-end space-y-1">
+                                <span className="inline-flex px-2 py-1 text-xs font-medium rounded-full bg-emerald-100 text-emerald-800">
+                                  ✓ Connected
+                                </span>
+                                <div className={`w-2 h-2 rounded-full ${worker.isActive ? 'bg-green-400' : 'bg-gray-400'}`}></div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-2 text-sm text-gray-700 mb-4">
+                              <div className="flex items-center">
+                                <svg className="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <span>{worker.district || 'District not specified'}, {worker.state || 'State not specified'}</span>
+                              </div>
+
+                              <div className="flex items-center">
+                                <svg className="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+                                </svg>
+                                <span>{worker.languages?.map(lang => lang.charAt(0).toUpperCase() + lang.slice(1)).join(', ') || 'Languages not specified'}</span>
+                              </div>
+
+                              <div className="flex items-center">
+                                <svg className="w-4 h-4 mr-2 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
+                                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                                </svg>
+                                <span>{worker.rating?.toFixed(1) || '0.0'} ({worker.totalRatings || 0} reviews)</span>
+                              </div>
+
+                              {worker.specializations?.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-2">
+                                  {worker.specializations.slice(0, 3).map((spec, index) => (
+                                    <span key={index} className="inline-flex px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded">
+                                      {spec.replace('_', ' ')}
+                                    </span>
+                                  ))}
+                                  {worker.specializations.length > 3 && (
+                                    <span className="inline-flex px-2 py-1 text-xs font-medium bg-gray-100 text-gray-600 rounded">
+                                      +{worker.specializations.length - 3} more
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex space-x-2">
+                              <button
+                                onClick={() => alert(`Contacting ${worker.name}...`)}
+                                className="flex-1 px-3 py-2 text-sm font-medium text-emerald-700 bg-emerald-100 border border-emerald-300 rounded-md hover:bg-emerald-200 flex items-center justify-center"
+                              >
+                                <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                                </svg>
+                                Contact
+                              </button>
+                              <button
+                                onClick={() => disconnectFromWorker(worker._id)}
+                                className="px-3 py-2 text-sm font-medium text-red-700 bg-red-100 border border-red-300 rounded-md hover:bg-red-200"
+                              >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mb-6 text-center py-8 bg-gray-50 rounded-lg">
+                      <svg className="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                      <h3 className="text-lg font-medium text-gray-900 mb-2">No Connected ASHA Workers</h3>
+                      <p className="text-gray-600 mb-4">Connect with qualified healthcare workers in your area to get personalized health support.</p>
+                      <div className="flex justify-center">
+                        <button
+                          onClick={findNearbyWorkers}
+                          disabled={loading}
+                          className="px-4 py-2 bg-emerald-500 text-white rounded-md hover:bg-emerald-600 disabled:bg-gray-400"
+                        >
+                          Find ASHA Workers
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Nearby Workers */}
+                  {showWorkers && (
+                    <div>
+                      <h4 className="text-md font-medium text-gray-900 mb-3">
+                        Nearby ASHA Workers
+                        {user?.location?.state && (
+                          <span className="text-sm font-normal text-gray-600">
+                            in {user.location.state}
+                            {user.location.district && `, ${user.location.district}`}
+                          </span>
+                        )}
+                      </h4>
+
+                      {nearbyWorkers.length > 0 ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {nearbyWorkers.map((worker) => (
+                            <div key={worker._id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
+                              <div className="flex justify-between items-start mb-2">
+                                <div>
+                                  <h5 className="font-semibold text-gray-900">{worker.name}</h5>
+                                  <p className="text-sm text-gray-600">ASHA ID: {worker.ashaId}</p>
+                                </div>
+                                <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
+                                  worker.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                                }`}>
+                                  {worker.isActive ? 'Active' : 'Inactive'}
+                                </span>
+                              </div>
+                              <div className="space-y-1 text-sm text-gray-600 mb-3">
+                                <p><span className="font-medium">Location:</span> {worker.district || 'Not specified'}, {worker.state}</p>
+                                <p><span className="font-medium">Languages:</span> {worker.languages?.map(lang => lang.charAt(0).toUpperCase() + lang.slice(1)).join(', ') || 'Not specified'}</p>
+                                <p><span className="font-medium">Rating:</span> ⭐ {worker.rating?.toFixed(1) || '0.0'} ({worker.totalRatings || 0} reviews)</p>
+                                <p><span className="font-medium">Available:</span> {worker.availableHours?.start} - {worker.availableHours?.end}</p>
+                                {worker.specializations?.length > 0 && (
+                                  <p><span className="font-medium">Specializations:</span> {worker.specializations.slice(0, 2).map(spec => spec.replace('_', ' ')).join(', ')}</p>
+                                )}
+                                {worker.experience && (
+                                  <p><span className="font-medium">Experience:</span> {worker.experience}</p>
+                                )}
+                              </div>
+                              <button
+                                onClick={() => connectToWorker(worker._id)}
+                                disabled={!worker.isActive}
+                                className={`w-full px-3 py-2 text-sm font-medium rounded-md ${
+                                  worker.isActive
+                                    ? 'text-white bg-emerald-500 hover:bg-emerald-600'
+                                    : 'text-gray-400 bg-gray-100 cursor-not-allowed'
+                                }`}
+                              >
+                                Connect with ASHA Worker
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-center py-8">
+                          <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                          </svg>
+                          <h3 className="mt-2 text-sm font-medium text-gray-900">No ASHA workers found</h3>
+                          <p className="mt-1 text-sm text-gray-500">
+                            No ASHA workers found in your area with matching language preferences.
+                            <br />Please ensure your profile has location and language information.
+                          </p>
+                          <div className="mt-4">
+                            <Link
+                              to="/profile"
+                              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-emerald-700 bg-emerald-100 hover:bg-emerald-200"
+                            >
+                              Update Profile
+                            </Link>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!showWorkers && !loading && (
+                    <div className="text-center py-8">
+                      <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                      </svg>
+                      <h3 className="mt-2 text-sm font-medium text-gray-900">Find ASHA Workers</h3>
+                      <p className="mt-1 text-sm text-gray-500">
+                        Click the button above to find ASHA workers in your area who speak your language.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Health Data Form Modal */}
+              {showHealthForm && (
+                <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+                  <div className="relative top-20 mx-auto p-5 border w-11/12 max-w-4xl shadow-lg rounded-md bg-white">
+                    <div className="mt-3">
+                      <HealthDataForm
+                        onSave={handleHealthDataSave}
+                        onCancel={() => setShowHealthForm(false)}
+                        isWorkerEntry={false}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
       </main>
+
+      {/* Custom CSS for animations */}
+      <style jsx>{`
+        @keyframes marquee {
+          0% {
+            transform: translateX(100%);
+          }
+          100% {
+            transform: translateX(-100%);
+          }
+        }
+
+        @keyframes gradient-x {
+          0%, 100% {
+            background-position: 0% 50%;
+          }
+          50% {
+            background-position: 100% 50%;
+          }
+        }
+
+        .animate-marquee {
+          animation: marquee 20s linear infinite;
+        }
+
+        .animate-gradient-x {
+          background-size: 200% 200%;
+          animation: gradient-x 3s ease infinite;
+        }
+
+        .animate-pulse {
+          animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse {
+          0%, 100% {
+            opacity: 1;
+          }
+          50% {
+            opacity: .5;
+          }
+        }
+
+        .hover\:scale-105:hover {
+          transform: scale(1.05);
+        }
+
+        .transition-all {
+          transition: all 0.3s ease;
+        }
+
+        .bg-gradient-to-r {
+          background-image: linear-gradient(to right, var(--tw-gradient-stops));
+        }
+
+        .from-emerald-500 {
+          --tw-gradient-from: #10b981;
+          --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to, rgba(16, 185, 129, 0));
+        }
+
+        .via-teal-500 {
+          --tw-gradient-stops: var(--tw-gradient-from), #14b8a6, var(--tw-gradient-to, rgba(20, 184, 166, 0));
+        }
+
+        .to-blue-500 {
+          --tw-gradient-to: #3b82f6;
+        }
+
+        /* Fix text color issues */
+        .text-white {
+          color: #ffffff !important;
+        }
+
+        .text-gray-900 {
+          color: #111827 !important;
+        }
+
+        .text-gray-700 {
+          color: #374151 !important;
+        }
+
+        .text-gray-600 {
+          color: #4b5563 !important;
+        }
+
+        .text-gray-500 {
+          color: #6b7280 !important;
+        }
+
+        .text-emerald-600 {
+          color: #059669 !important;
+        }
+
+        .text-emerald-700 {
+          color: #047857 !important;
+        }
+
+        .text-emerald-800 {
+          color: #065f46 !important;
+        }
+
+        .text-blue-600 {
+          color: #2563eb !important;
+        }
+
+        .text-blue-700 {
+          color: #1d4ed8 !important;
+        }
+
+        .text-blue-800 {
+          color: #1e40af !important;
+        }
+
+        .text-purple-100 {
+          color: #ede9fe !important;
+        }
+
+        .text-purple-200 {
+          color: #ddd6fe !important;
+        }
+
+        .text-red-600 {
+          color: #dc2626 !important;
+        }
+
+        .text-red-700 {
+          color: #b91c1c !important;
+        }
+
+        .text-red-800 {
+          color: #991b1b !important;
+        }
+
+        .text-yellow-200 {
+          color: #fef08a !important;
+        }
+
+        .text-yellow-600 {
+          color: #ca8a04 !important;
+        }
+
+        .text-yellow-700 {
+          color: #a16207 !important;
+        }
+
+        .text-green-300 {
+          color: #86efac !important;
+        }
+
+        .text-green-600 {
+          color: #16a34a !important;
+        }
+
+        .text-green-700 {
+          color: #15803d !important;
+        }
+
+        .text-orange-600 {
+          color: #ea580c !important;
+        }
+
+        /* Ensure proper background colors */
+        .bg-white {
+          background-color: #ffffff !important;
+        }
+
+        .bg-gray-50 {
+          background-color: #f9fafb !important;
+        }
+
+        .bg-emerald-500 {
+          background-color: #10b981 !important;
+        }
+
+        .bg-emerald-600 {
+          background-color: #059669 !important;
+        }
+      `}</style>
     </div>
   );
 };
