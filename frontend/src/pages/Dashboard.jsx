@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import HealthDataForm from '../components/HealthDataForm';
+import ChatBot from '../components/ChatBot';
 
 const Dashboard = () => {
   const { user, logout } = useAuth();
@@ -199,15 +200,52 @@ const Dashboard = () => {
 
     const loadHealthData = async () => {
       try {
-        // Load recent health records
-        const recordsResponse = await axios.get('http://localhost:5000/api/health/records');
-        setHealthRecords(recordsResponse.data.records || []);
+        console.log('Loading health data for user:', user._id);
+
+        // Load recent health records with authentication
+        const recordsResponse = await axios.get('http://localhost:5000/api/health/records', {
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          }
+        });
+
+        console.log('Health records response:', recordsResponse.data);
+        const records = recordsResponse.data.records || [];
+        setHealthRecords(records);
+        console.log('Health records set:', records);
 
         // Load latest vitals
-        const vitalsResponse = await axios.get('http://localhost:5000/api/health/vitals/latest');
-        setLatestVitals(vitalsResponse.data.vitals);
+        try {
+          const vitalsResponse = await axios.get('http://localhost:5000/api/health/vitals/latest', {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem('token')}`
+            }
+          });
+          console.log('Vitals response:', vitalsResponse.data);
+          setLatestVitals(vitalsResponse.data.vitals);
+        } catch (vitalsError) {
+          console.log('No vitals found, using latest record vitals');
+          // If vitals endpoint fails, use the latest record's vitals
+          if (records.length > 0) {
+            setLatestVitals(records[0].vitals);
+          }
+        }
       } catch (error) {
         console.error('Error loading health data:', error);
+
+        // If the main API fails, try alternative approach
+        console.log('Trying alternative health data loading...');
+        try {
+          const response = await axios.get(`http://localhost:5000/api/health/records/${user._id}`, {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem('token')}`
+            }
+          });
+          console.log('Alternative health records:', response.data);
+          setHealthRecords(response.data.records || []);
+        } catch (altError) {
+          console.error('Alternative loading also failed:', altError);
+        }
       }
     };
 
@@ -320,8 +358,23 @@ Your connected ASHA workers have been notified automatically.
 
   // Enhanced chart rendering functions with time range support
   const renderEnhancedBloodPressureChart = () => {
-    const data = getFilteredData('bloodPressure')
-      .filter(record => record.vitals?.bloodPressure?.systolic);
+    console.log('Rendering blood pressure chart...');
+    console.log('Health records for chart:', healthRecords);
+
+    // Use all health records if available, regardless of filtering for now
+    let data = healthRecords.filter(record => {
+      const hasBP = record.vitals?.bloodPressure?.systolic || record.vitals?.bloodPressure?.diastolic;
+      console.log('Record has BP:', hasBP, record);
+      return hasBP;
+    });
+
+    // If no data with current filter, try less strict filtering
+    if (data.length === 0) {
+      data = healthRecords.filter(record => record.vitals && Object.keys(record.vitals).length > 0);
+      console.log('Using less strict filtering, found:', data.length, 'records');
+    }
+
+    console.log('Blood pressure chart data:', data);
 
     if (data.length === 0) {
       return (
@@ -329,46 +382,85 @@ Your connected ASHA workers have been notified automatically.
           <svg className="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
           </svg>
-          <p className="text-lg font-medium text-gray-700 mb-2">No Blood Pressure Data</p>
-          <p className="text-sm text-gray-500 text-center">Start recording your blood pressure to see trends here</p>
-          <button
-            onClick={() => setShowHealthForm(true)}
-            className="mt-4 px-4 py-2 bg-emerald-500 text-white rounded-md hover:bg-emerald-600 text-sm"
-          >
-            Add Health Data
-          </button>
+          <p className="text-lg font-medium text-gray-700 mb-2">No Blood Pressure Data Found</p>
+          <p className="text-sm text-gray-500 text-center mb-2">
+            Total health records: {healthRecords.length}
+          </p>
+          <p className="text-sm text-gray-500 text-center">
+            {healthRecords.length > 0
+              ? 'Your records exist but may not contain blood pressure data'
+              : 'Start recording your blood pressure to see trends here'
+            }
+          </p>
+          <div className="flex space-x-2 mt-4">
+            <button
+              onClick={() => setShowHealthForm(true)}
+              className="px-4 py-2 bg-emerald-500 text-white rounded-md hover:bg-emerald-600 text-sm"
+            >
+              Add Health Data
+            </button>
+            <button
+              onClick={() => {
+                console.log('All health records:', healthRecords);
+                console.log('Sample record structure:', healthRecords[0]);
+                alert(`Debug: Found ${healthRecords.length} health records. Check console for details.`);
+              }}
+              className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 text-sm"
+            >
+              🔍 Debug Data
+            </button>
+          </div>
         </div>
       );
     }
 
-    const maxSystolic = Math.max(...data.map(d => d.vitals.bloodPressure.systolic));
-    const minSystolic = Math.min(...data.map(d => d.vitals.bloodPressure.systolic));
-    const maxDiastolic = Math.max(...data.map(d => d.vitals.bloodPressure.diastolic));
-    const minDiastolic = Math.min(...data.map(d => d.vitals.bloodPressure.diastolic));
+    const systolicValues = data.map(d => d.vitals?.bloodPressure?.systolic || 0).filter(v => v > 0);
+    const diastolicValues = data.map(d => d.vitals?.bloodPressure?.diastolic || 0).filter(v => v > 0);
+
+    const maxSystolic = systolicValues.length > 0 ? Math.max(...systolicValues) : 140;
+    const minSystolic = systolicValues.length > 0 ? Math.min(...systolicValues) : 80;
+    const maxDiastolic = diastolicValues.length > 0 ? Math.max(...diastolicValues) : 90;
+    const minDiastolic = diastolicValues.length > 0 ? Math.min(...diastolicValues) : 60;
 
     return (
       <div className="space-y-4">
-        {data.map((record, index) => {
-          const systolic = record.vitals.bloodPressure.systolic;
-          const diastolic = record.vitals.bloodPressure.diastolic;
-          const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+        <div className="text-xs text-gray-500 mb-2">
+          Showing {data.length} record(s) with blood pressure data
+        </div>
+        {data.slice(0, 10).map((record, index) => {
+          const systolic = record.vitals?.bloodPressure?.systolic || 0;
+          const diastolic = record.vitals?.bloodPressure?.diastolic || 0;
+          const date = new Date(record.recordDate || record.createdAt || Date.now()).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+
+          console.log('Rendering BP record:', { systolic, diastolic, date });
 
           return (
             <div key={index} className="flex items-center space-x-3">
               <div className="w-16 text-xs text-gray-600">{date}</div>
               <div className="flex-1 flex items-center space-x-2">
-                <div
-                  className="bg-red-500 h-6 rounded flex items-center justify-center text-white text-xs font-medium"
-                  style={{ width: `${(systolic - 80) * 2}px`, minWidth: '40px' }}
-                >
-                  {systolic}
-                </div>
-                <div
-                  className="bg-red-300 h-4 rounded flex items-center justify-center text-gray-700 text-xs"
-                  style={{ width: `${(diastolic - 40) * 2}px`, minWidth: '30px' }}
-                >
-                  {diastolic}
-                </div>
+                {systolic > 0 && (
+                  <div
+                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium ${
+                      systolic > 140 ? 'bg-red-500' : systolic > 130 ? 'bg-yellow-500' : 'bg-green-500'
+                    }`}
+                    style={{ width: `${Math.max((systolic - 80) * 1.5, 40)}px`, minWidth: '40px' }}
+                  >
+                    {systolic}
+                  </div>
+                )}
+                {diastolic > 0 && (
+                  <div
+                    className={`h-4 rounded flex items-center justify-center text-white text-xs ${
+                      diastolic > 90 ? 'bg-red-400' : diastolic > 80 ? 'bg-yellow-400' : 'bg-green-400'
+                    }`}
+                    style={{ width: `${Math.max((diastolic - 40) * 1.5, 30)}px`, minWidth: '30px' }}
+                  >
+                    {diastolic}
+                  </div>
+                )}
+                {systolic === 0 && diastolic === 0 && (
+                  <div className="text-xs text-gray-400">No data</div>
+                )}
               </div>
             </div>
           );
@@ -382,24 +474,57 @@ Your connected ASHA workers have been notified automatically.
   };
 
   const renderEnhancedWeightChart = () => {
-    const data = getFilteredData('weight')
-      .filter(record => record.vitals?.weight);
+    console.log('Rendering weight chart...');
+
+    // Use all health records with weight data
+    let data = healthRecords.filter(record => {
+      const hasWeight = record.vitals?.weight;
+      console.log('Record has weight:', hasWeight, record);
+      return hasWeight;
+    });
+
+    console.log('Weight chart data:', data);
 
     if (data.length === 0) {
       return (
-        <div className="flex items-center justify-center h-full text-gray-500">
-          <p>No weight data available</p>
+        <div className="flex flex-col items-center justify-center h-full text-gray-500 bg-gray-50 rounded-lg">
+          <svg className="w-16 h-16 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+          </svg>
+          <p className="text-lg font-medium text-gray-700 mb-2">No Weight Data Found</p>
+          <p className="text-sm text-gray-500 text-center mb-2">
+            Total health records: {healthRecords.length}
+          </p>
+          <p className="text-sm text-gray-500 text-center">
+            {healthRecords.length > 0
+              ? 'Your records exist but may not contain weight data'
+              : 'Start recording your weight to see trends here'
+            }
+          </p>
+          <div className="flex space-x-2 mt-4">
+            <button
+              onClick={() => setShowHealthForm(true)}
+              className="px-4 py-2 bg-emerald-500 text-white rounded-md hover:bg-emerald-600 text-sm"
+            >
+              Add Health Data
+            </button>
+          </div>
         </div>
       );
     }
 
     return (
       <div className="space-y-4">
-        {data.map((record, index) => {
-          const weight = record.vitals.weight;
-          const height = record.vitals.height;
-          const bmi = height ? (weight / ((height/100) ** 2)).toFixed(1) : null;
-          const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+        <div className="text-xs text-gray-500 mb-2">
+          Showing {data.length} record(s) with weight data
+        </div>
+        {data.slice(0, 10).map((record, index) => {
+          const weight = record.vitals?.weight || 0;
+          const height = record.vitals?.height || 0;
+          const bmi = height > 0 ? (weight / ((height/100) ** 2)).toFixed(1) : null;
+          const date = new Date(record.recordDate || record.createdAt || Date.now()).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+
+          console.log('Rendering weight record:', { weight, height, bmi, date });
 
           return (
             <div key={index} className="flex items-center space-x-3">
@@ -687,7 +812,7 @@ Your connected ASHA workers have been notified automatically.
                     </div>
                   </div>
 
-                  <h2 className="text-4xl font-bold mb-2 text-white">
+                  <h2 className="text-4xl font-bold mb-2 text-black">
                     🏥 Aarogya Sahayak Health Dashboard
                   </h2>
                   <p className="text-xl text-white">
@@ -696,15 +821,15 @@ Your connected ASHA workers have been notified automatically.
                   <div className="flex justify-center space-x-4 mt-4">
                     <div className="flex items-center space-x-2 bg-white bg-opacity-20 rounded-full px-4 py-2">
                       <div className="w-3 h-3 bg-green-400 rounded-full animate-pulse"></div>
-                      <span className="text-sm text-white">Real-time Monitoring</span>
+                      <span className="text-sm text-black">Real-time Monitoring</span>
                     </div>
                     <div className="flex items-center space-x-2 bg-white bg-opacity-20 rounded-full px-4 py-2">
                       <div className="w-3 h-3 bg-blue-400 rounded-full animate-pulse"></div>
-                      <span className="text-sm text-white">AI Health Analysis</span>
+                      <span className="text-sm text-black">AI Health Analysis</span>
                     </div>
                     <div className="flex items-center space-x-2 bg-white bg-opacity-20 rounded-full px-4 py-2">
                       <div className="w-3 h-3 bg-purple-400 rounded-full animate-pulse"></div>
-                      <span className="text-sm text-white">Emergency Support</span>
+                      <span className="text-sm text-black">Emergency Support</span>
                     </div>
                   </div>
                 </div>
@@ -826,10 +951,10 @@ Your connected ASHA workers have been notified automatically.
 
               {/* Health Summary Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                <div className="bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg p-6 text-white">
+                <div className="bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg p-6 text-black">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-blue-100 text-sm">Total Records</p>
+                      <p className="text-black-100 text-sm">Total Records</p>
                       <p className="text-2xl font-bold">{healthRecords.length}</p>
                     </div>
                     <div className="bg-blue-400 rounded-full p-3">
@@ -840,10 +965,10 @@ Your connected ASHA workers have been notified automatically.
                   </div>
                 </div>
 
-                <div className="bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-6 text-white">
+                <div className="bg-gradient-to-r from-green-500 to-green-600 rounded-lg p-6 text-black">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-green-100 text-sm">Latest BMI</p>
+                      <p className="text-black-100 text-sm">Latest BMI</p>
                       <p className="text-2xl font-bold">
                         {latestVitals?.weight && latestVitals?.height
                           ? ((latestVitals.weight / ((latestVitals.height/100) ** 2)).toFixed(1))
@@ -888,9 +1013,9 @@ Your connected ASHA workers have been notified automatically.
                      }}>
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-purple-100 text-sm">Connected Workers</p>
-                      <p className="text-2xl font-bold">{connectedWorkers.length}</p>
-                      <p className="text-xs text-purple-200 mt-1">Click to refresh</p>
+                      <p className="text-black text-sm">Connected Workers</p>
+                      <p className="text-2xl text-black font-bold">{connectedWorkers.length}</p>
+                      <p className="text-xs text-black mt-1">Click to refresh</p>
                     </div>
                     <div className="bg-purple-400 rounded-full p-3">
                       <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">
@@ -900,10 +1025,10 @@ Your connected ASHA workers have been notified automatically.
                   </div>
                 </div>
 
-                <div className="bg-gradient-to-r from-orange-500 to-orange-600 rounded-lg p-6 text-white">
+                <div className="bg-gradient-to-r from-orange-500 to-orange-600 rounded-lg p-6 text-black">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-orange-100 text-sm">Health Score</p>
+                      <p className="text-black-100 text-sm">Health Score</p>
                       <p className="text-2xl font-bold">{calculateHealthScore()}%</p>
                     </div>
                     <div className="bg-orange-400 rounded-full p-3">
@@ -916,10 +1041,47 @@ Your connected ASHA workers have been notified automatically.
               </div>
 
               {/* Chart Controls */}
+              <div className="bg-white rounded-lg shadow p-6 mb-8">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-2">Health Analytics Dashboard</h3>
+                    <p className="text-sm text-gray-600">Records found: {healthRecords.length}</p>
+                  </div>
+                  <div className="flex space-x-2">
+                    <button
+                      onClick={() => {
+                        console.log('Refreshing health data...');
+                        if (user) {
+                          const loadHealthData = async () => {
+                            try {
+                              const recordsResponse = await axios.get('http://localhost:5000/api/health/records', {
+                                headers: {
+                                  'Authorization': `Bearer ${localStorage.getItem('token')}`
+                                }
+                              });
+                              const records = recordsResponse.data.records || [];
+                              setHealthRecords(records);
+                              console.log('Health data refreshed, records:', records.length);
+                              if (records.length > 0) {
+                                setLatestVitals(records[0].vitals);
+                              }
+                            } catch (error) {
+                              console.error('Error refreshing health data:', error);
+                            }
+                          };
+                          loadHealthData();
+                        }
+                      }}
+                      className="px-3 py-2 bg-green-500 text-white rounded-md hover:bg-green-600 text-sm"
+                    >
+                      🔄 Refresh Data
+                    </button>
+                  </div>
+                </div>
+
               {healthRecords.length > 0 && (
-                <div className="bg-white rounded-lg shadow p-6 mb-8">
+                <div>
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4 md:mb-0">Health Analytics Dashboard</h3>
                     <div className="flex flex-col md:flex-row space-y-2 md:space-y-0 md:space-x-4">
                       <div className="flex items-center space-x-2">
                         <label className="text-sm font-medium text-gray-700">Time Range:</label>
@@ -970,6 +1132,43 @@ Your connected ASHA workers have been notified automatically.
                       <div className="text-2xl font-bold text-green-600">{getMetricCount('weight')}</div>
                       <div className="text-sm text-green-700">Weight Records</div>
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Debug Section - Show raw data when no charts display */}
+              {healthRecords.length > 0 && (
+                <div className="bg-white rounded-lg shadow p-6 mb-8">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Raw Health Data (Debug)</h3>
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {healthRecords.slice(0, 5).map((record, index) => (
+                      <div key={index} className="p-3 bg-gray-50 rounded text-xs">
+                        <div className="font-medium mb-1">Record #{index + 1} - {new Date(record.recordDate || record.createdAt).toLocaleDateString()}</div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <strong>BP:</strong> {record.vitals?.bloodPressure?.systolic || 'N/A'}/{record.vitals?.bloodPressure?.diastolic || 'N/A'}
+                          </div>
+                          <div>
+                            <strong>HR:</strong> {record.vitals?.heartRate || 'N/A'} BPM
+                          </div>
+                          <div>
+                            <strong>Weight:</strong> {record.vitals?.weight || 'N/A'} kg
+                          </div>
+                          <div>
+                            <strong>Height:</strong> {record.vitals?.height || 'N/A'} cm
+                          </div>
+                          <div>
+                            <strong>Sugar:</strong> {record.vitals?.bloodSugar?.fasting || record.vitals?.bloodSugar?.random || 'N/A'} mg/dL
+                          </div>
+                          <div>
+                            <strong>Temp:</strong> {record.vitals?.temperature || 'N/A'}°F
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="text-sm text-gray-500 mt-2">
+                    Showing first 5 of {healthRecords.length} total records
                   </div>
                 </div>
               )}
@@ -1193,7 +1392,7 @@ Your connected ASHA workers have been notified automatically.
                         </div>
                       )}
                       {latestVitals.weight && (
-                        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                        <div className="bg-black-50 border border-green-200 rounded-lg p-4">
                           <div className="text-sm font-medium text-green-700">Weight</div>
                           <div className="text-lg font-semibold text-green-900">{latestVitals.weight} kg</div>
                         </div>
@@ -1209,13 +1408,13 @@ Your connected ASHA workers have been notified automatically.
                   <div className="flex justify-between items-center mb-6">
                     <div>
                       <h3 className="text-lg font-semibold text-gray-900">ASHA Worker Network</h3>
-                      <p className="text-sm text-gray-600">Connect with qualified healthcare workers in your area</p>
+                      <p className="text-sm   text-black-500">Connect with qualified healthcare workers in your area</p>
                     </div>
                     <div className="flex space-x-2">
                       <button
                         onClick={findNearbyWorkers}
                         disabled={loading}
-                        className={`px-4 py-2 rounded-md text-white font-medium flex items-center space-x-2 ${
+                        className={`px-4 py-2 rounded-md text-black font-medium flex items-center space-x-2 ${
                           loading
                             ? 'bg-gray-400 cursor-not-allowed'
                             : 'bg-emerald-500 hover:bg-emerald-600'
@@ -1243,7 +1442,7 @@ Latest Vitals: ${latestVitals ? 'Available' : 'None'}
 
 Check console for detailed logs.`);
                         }}
-                        className="px-3 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 text-sm"
+                        className="px-3 py-2 bg-blue-500 text-black rounded-md hover:bg-blue-600 text-sm"
                       >
                         🔍 Debug
                       </button>
@@ -1474,6 +1673,7 @@ Check console for detailed logs.`);
             </div>
           </div>
         </div>
+        </div>
       </main>
 
       {/* Custom CSS for animations */}
@@ -1653,6 +1853,9 @@ Check console for detailed logs.`);
           background-color: #059669 !important;
         }
       `}</style>
+
+      {/* AI Health Assistant Chatbot */}
+      <ChatBot />
     </div>
   );
 };

@@ -216,5 +216,39 @@
       "completeProfile": "Please complete your profile to get better recommendations",
       "profileIncomplete": "Your profile is {{percentage}}% complete"
     }
+  },
+  "chatbot": {
+    "title": "Aarogya Sahayak",
+    "subtitle": "AI Health Assistant",
+    "openChat": "Open Health Assistant",
+    "welcome": "Welcome to your AI Health Assistant!",
+    "askAnything": "Ask me anything about health, diet, exercise, or wellness.",
+    "typePlaceholder": "Type your health question...",
+    "thinking": "Thinking...",
+    "disclaimer": "This is for informational purposes only. Consult healthcare professionals for medical advice.",
+    "healthTips": "Health Tips",
+    "dailyTips": "Daily Health Tips",
+    "voiceMode": "Voice Mode",
+    "error": {
+      "sendMessage": "Sorry, I encountered an error. Please try again.",
+      "startSession": "Failed to start chat session",
+      "loadHistory": "Failed to load conversation history"
+    }
+  },
+  "voice": {
+    "permissionRequired": "Microphone Permission Required",
+    "permissionMessage": "Please allow microphone access to use voice features.",
+    "grantPermission": "Grant Permission",
+    "recording": "Recording",
+    "startRecording": "Record Message",
+    "connecting": "Connecting...",
+    "startCall": "Voice Call",
+    "endCall": "End Call",
+    "inCall": "In voice call with health assistant",
+    "listeningStatus": "Listening...",
+    "readyStatus": "Voice assistant ready",
+    "connected": "Connected",
+    "transcription": "Transcription:",
+    "hints": "Tip: Speak clearly and mention your health questions. The assistant can understand multiple languages."
   }
 }
