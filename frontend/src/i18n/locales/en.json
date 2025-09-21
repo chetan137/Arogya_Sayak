@@ -92,6 +92,213 @@
       "healthRecords": "Health Records",
       "appointments": "Appointments",
       "consultations": "Consultations"
+    },
+    "vitals": {
+      "title": "Health Vitals Overview",
+      "bloodPressure": "Blood Pressure",
+      "heartRate": "Heart Rate",
+      "bloodSugar": "Blood Sugar",
+      "weight": "Weight",
+      "records": "Records",
+      "bpm": "BPM",
+      "mgdl": "mg/dL",
+      "kg": "kg",
+      "lastUpdated": "Last Updated"
+    },
+    "charts": {
+      "bloodPressureLast7Days": "Blood Pressure (Last 7 Days)",
+      "weightLast30Days": "Weight Trends (Last 30 Days)",
+      "bloodSugarLast7Days": "Blood Sugar Levels (Last 7 Days)",
+      "heartRateTemperatureLast7Days": "Heart Rate & Temperature (Last 7 Days)",
+      "noDataAvailable": "No data available",
+      "fasting": "Fasting",
+      "postMeal": "Post Meal",
+      "random": "Random",
+      "systolic": "Systolic",
+      "diastolic": "Diastolic",
+      "heartRateBPM": "Heart Rate (BPM)",
+      "temperatureF": "Temperature (°F)",
+      "normalRange": "Normal Range",
+      "last24Hours": "Last 24 Hours",
+      "last7Days": "Last 7 Days",
+      "last30Days": "Last 30 Days",
+      "last3Months": "Last 3 Months"
+    },
+    "healthRecords": {
+      "title": "Recent Health Records",
+      "vitalsRecord": "Vitals Record",
+      "recordType": "Record",
+      "viewAll": "View All Records",
+      "noRecords": "No health records available"
+    },
+    "workers": {
+      "title": "Connected ASHA Workers",
+      "findWorkers": "Find ASHA Workers",
+      "noWorkersFound": "No ASHA workers found in your area",
+      "tryDifferentLocation": "Try adjusting your location or check back later",
+      "searchingWorkers": "Searching for ASHA workers in your area...",
+      "languages": "Languages",
+      "experience": "Experience",
+      "years": "years",
+      "rating": "Rating",
+      "connect": "Connect",
+      "contact": "Contact",
+      "connected": "Connected",
+      "connectionSuccess": "Successfully connected to ASHA worker!",
+      "disconnectSuccess": "Successfully disconnected from ASHA worker.",
+      "connectionError": "Error connecting to worker. Please try again.",
+      "disconnectError": "Error disconnecting from worker. Please try again."
+    },
+    "emergency": {
+      "title": "Emergency Services",
+      "button": "Emergency Alert",
+      "alertSent": "EMERGENCY ALERT SENT!",
+      "alertError": "Error sending emergency alert. Please call 108 directly for medical emergency.",
+      "call108": "Call 108"
+    },
+    "actions": {
+      "addHealthData": "Add Health Data",
+      "refreshData": "Refresh Data",
+      "toggleWorkers": "Toggle Workers View",
+      "debugInfo": "Debug Info",
+      "showChart": "Show Chart",
+      "hideChart": "Hide Chart"
+    },
+    "timeRanges": {
+      "1d": "1 Day",
+      "7d": "7 Days",
+      "30d": "30 Days",
+      "90d": "3 Months"
+    },
+    "metrics": {
+      "all": "All Metrics",
+      "bloodPressure": "Blood Pressure",
+      "heartRate": "Heart Rate",
+      "bloodSugar": "Blood Sugar",
+      "weight": "Weight",
+      "temperature": "Temperature"
+    },
+    "healthStatus": {
+      "normal": "Normal",
+      "elevated": "Elevated",
+      "high": "High",
+      "low": "Low",
+      "critical": "Critical"
+    },
+    "quickActions": {
+      "predictiveAnalytics": "Predictive Analytics",
+      "aiInsights": "AI Insights",
+      "viewPredictions": "View Health Predictions"
+    }
+  },
+  "predictiveAnalytics": {
+    "title": "Predictive Health Analytics",
+    "subtitle": "AI-powered insights into your future health risks",
+    "loading": "Analyzing your health data...",
+    "overallScore": {
+      "title": "Overall Health Risk Score",
+      "description": "Based on your recent health trends",
+      "lowRisk": "Low Risk",
+      "mediumRisk": "Medium Risk",
+      "highRisk": "High Risk"
+    },
+    "timeframe": {
+      "1month": "Last 1 Month",
+      "3month": "Last 3 Months",
+      "6month": "Last 6 Months",
+      "1year": "Last 1 Year",
+      "7days": "Last 7 Days",
+      "14days": "Last 14 Days",
+      "30days": "Last 30 Days"
+    },
+    "riskCategories": {
+      "diabetes": {
+        "title": "Diabetes Risk",
+        "description": "Risk of developing Type 2 diabetes based on blood sugar trends and BMI"
+      },
+      "hypertension": {
+        "title": "Blood Pressure Risk",
+        "description": "Risk of developing high blood pressure based on current readings and trends"
+      },
+      "cardiovascular": {
+        "title": "Heart Disease Risk",
+        "description": "Risk of heart disease based on multiple vital signs and trends"
+      },
+      "obesity": {
+        "title": "Weight Management Risk",
+        "description": "Risk of obesity-related health issues based on BMI and weight trends"
+      }
+    },
+    "recommendations": {
+      "title": "Personalized Recommendations for",
+      "diabetesPrevention": "Diabetes Prevention",
+      "bloodPressureManagement": "Blood Pressure Management",
+      "heartHealth": "Heart Health",
+      "weightManagement": "Weight Management"
+    },
+    "healthTrends": {
+      "title": "Health Trends Over Time",
+      "bloodSugarLevels": "Blood Sugar Levels",
+      "bloodPressure": "Blood Pressure"
+    },
+    "actionItems": {
+      "title": "Immediate Action Items",
+      "scheduleCheckup": {
+        "title": "Schedule Checkup",
+        "description": "Book appointment with your healthcare provider within 2 weeks",
+        "button": "Find Doctors"
+      },
+      "trackDaily": {
+        "title": "Track Daily",
+        "description": "Continue logging your vitals daily for better predictions",
+        "button": "Log Vitals"
+      },
+      "reviewMonthly": {
+        "title": "Review Monthly",
+        "description": "Check your predictions monthly to track improvement",
+        "button": "Set Reminder"
+      }
+    },
+    "disclaimer": {
+      "title": "Important Disclaimer",
+      "text": "These predictions are based on statistical analysis of your health trends and should not replace professional medical advice. Always consult with qualified healthcare providers for medical decisions. This tool is designed to help you stay proactive about your health and identify potential areas of concern early."
+    },
+    "riskLevels": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "units": {
+      "mgdl": "mg/dL",
+      "mmhg": "mmHg",
+      "bpm": "BPM",
+      "kg": "kg"
+    },
+    "charts": {
+      "noData": "No data available",
+      "noValidData": "No valid data to display",
+      "addDataToSeeCharts": "Add health data to see trend charts"
+    },
+    "selectUser": "Select User",
+    "currentUser": "(You)",
+    "timeRange": "Time Range",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing...",
+    "userSelected": "User selected",
+    "noUserSelected": "No user selected",
+    "dataLoaded": "Data loaded",
+    "loadingData": "Loading data...",
+    "apiError": "API connection error",
+    "fetchingData": "Fetching data for",
+    "days": "days",
+    "error": {
+      "title": "Unable to Load Data",
+      "retry": "Try Again",
+      "fallbackNote": "Showing demo data while connection is restored"
+    },
+    "fallback": {
+      "consultASHA": "Consider consulting with your ASHA worker",
+      "maintainLifestyle": "Continue maintaining healthy lifestyle"
     }
   },
   "errors": {

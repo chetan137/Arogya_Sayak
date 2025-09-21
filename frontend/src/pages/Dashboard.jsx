@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useTranslation } from 'react-i18next';
+import i18n from '../i18n';
 import axios from 'axios';
 import HealthDataForm from '../components/HealthDataForm';
 import ChatBot from '../components/ChatBot';
@@ -15,7 +16,151 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(false);
   const [showWorkers, setShowWorkers] = useState(false);
   const [showHealthForm, setShowHealthForm] = useState(false);
-  const [healthRecords, setHealthRecords] = useState([]);
+  const [healthRecords, setHealthRecords] = useState([
+    // Demo data for blood sugar and vital signs
+    {
+      _id: 'demo1',
+      recordType: 'vitals',
+      recordDate: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000), // 6 days ago
+      vitals: {
+        bloodSugar: {
+          fasting: 95,
+          postMeal: 135,
+          random: 110
+        },
+        heartRate: 72,
+        temperature: 98.6
+      }
+    },
+    {
+      _id: 'demo2',
+      recordType: 'vitals',
+      recordDate: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000), // 5 days ago
+      vitals: {
+        bloodSugar: {
+          fasting: 88,
+          postMeal: 128,
+          random: 105
+        },
+        heartRate: 68,
+        temperature: 98.4
+      }
+    },
+    {
+      _id: 'demo3',
+      recordType: 'vitals',
+      recordDate: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000), // 4 days ago
+      vitals: {
+        bloodSugar: {
+          fasting: 102,
+          postMeal: 145,
+          random: 118
+        },
+        heartRate: 75,
+        temperature: 98.8
+      }
+    },
+    {
+      _id: 'demo4',
+      recordType: 'vitals',
+      recordDate: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), // 3 days ago
+      vitals: {
+        bloodSugar: {
+          fasting: 92,
+          postMeal: 132,
+          random: 108
+        },
+        heartRate: 70,
+        temperature: 98.5
+      }
+    },
+    {
+      _id: 'demo5',
+      recordType: 'vitals',
+      recordDate: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000), // 2 days ago
+      vitals: {
+        bloodSugar: {
+          fasting: 98,
+          postMeal: 138,
+          random: 115
+        },
+        heartRate: 73,
+        temperature: 98.7
+      }
+    },
+    {
+      _id: 'demo6',
+      recordType: 'vitals',
+      recordDate: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000), // 1 day ago
+      vitals: {
+        bloodSugar: {
+          fasting: 90,
+          postMeal: 125,
+          random: 102
+        },
+        heartRate: 69,
+        temperature: 98.3
+      }
+    },
+    {
+      _id: 'demo7',
+      recordType: 'vitals',
+      recordDate: new Date(), // Today
+      vitals: {
+        bloodSugar: {
+          fasting: 94,
+          postMeal: 130,
+          random: 112
+        },
+        heartRate: 71,
+        temperature: 98.6
+      }
+    }
+  ]);
+
+  // Health reminder system state
+  const [healthReminder, setHealthReminder] = useState(null);
+  const [reminderVisible, setReminderVisible] = useState(false);
+  const reminderIntervalRef = useRef(null);
+  const reminderTimeoutRef = useRef(null);
+
+  // Health reminders data
+  const healthReminders = [
+    "Have you eaten your breakfast? 🍳",
+    "Drink a glass of water 💧",
+    "Stretch your legs for 1 minute 🧘",
+    "Check your posture 👀",
+    "Take a deep breath 🌿",
+    "Have you taken your medicines today? 💊",
+    "Time for a quick walk? 🚶‍♂️",
+    "Check your blood pressure 🩺",
+    "Wash your hands properly 🧼",
+    "Get some fresh air ☀️",
+    "Take a 5-minute break from screen 📱",
+    "Do some light exercises 💪",
+    "Check your blood sugar levels 🩸",
+    "Maintain good hygiene 🧽",
+    "Eat some fruits or vegetables 🥗",
+    "Stand up and move around 🏃‍♀️",
+    "Practice gratitude for 1 minute 🙏",
+    "Check if you're sitting properly 💺",
+    "Time to relax your eyes 👁️",
+    "Have you smiled today? 😊",
+    "Take your vitamins 🍊",
+    "Do some breathing exercises 🫁",
+    "Check your weight ⚖️",
+    "Stay hydrated throughout the day 🥤",
+    "Take care of your mental health 🧠",
+    "Get enough sleep tonight 😴",
+    "Eat mindfully and slowly 🍽️",
+    "Practice good dental hygiene 🦷",
+    "Listen to your body signals 👂",
+    "Stay positive and motivated! ✨"
+  ];
+
+  // Configurable reminder interval (in milliseconds)
+  const REMINDER_INTERVAL = 60000; // 1 minute (configurable)
+  const REMINDER_DISPLAY_TIME = 7000; // 7 seconds
   const [latestVitals, setLatestVitals] = useState(null);
   const threeContainerRef = useRef(null);
   const [chartTimeRange, setChartTimeRange] = useState('7d'); // 1d, 7d, 30d
@@ -252,6 +397,87 @@ const Dashboard = () => {
     if (user && user.role === 'user') {
       loadConnectedWorkers();
       loadHealthData();
+    }
+  }, [user]);
+
+  // Set language based on user preference from database
+  useEffect(() => {
+    if (user?.language) {
+      // Map user language preferences to i18n language codes
+      const languageMap = {
+        'hindi': 'hi',
+        'english': 'en',
+        'marathi': 'mr',
+        'bengali': 'bn',
+        'telugu': 'te',
+        'tamil': 'ta',
+        'gujarati': 'gu',
+        'kannada': 'kn',
+        'malayalam': 'ml',
+        'punjabi': 'pa',
+        'odia': 'or',
+        'assamese': 'as',
+        'urdu': 'ur',
+        'sanskrit': 'sa',
+        'nepali': 'ne',
+        'sinhala': 'si',
+        'myanmar': 'my'
+      };
+
+      const languageCode = languageMap[user.language.toLowerCase()] || 'en';
+
+      if (i18n.language !== languageCode) {
+        i18n.changeLanguage(languageCode);
+        console.log(`Language changed to: ${languageCode} based on user preference: ${user.language}`);
+      }
+    }
+  }, [user?.language]);
+
+  // Health reminder functions
+  const showRandomReminder = () => {
+    const randomIndex = Math.floor(Math.random() * healthReminders.length);
+    const selectedReminder = healthReminders[randomIndex];
+
+    setHealthReminder(selectedReminder);
+    setReminderVisible(true);
+
+    // Auto-hide reminder after specified time
+    reminderTimeoutRef.current = setTimeout(() => {
+      hideReminder();
+    }, REMINDER_DISPLAY_TIME);
+  };
+
+  const hideReminder = () => {
+    setReminderVisible(false);
+    setHealthReminder(null);
+    if (reminderTimeoutRef.current) {
+      clearTimeout(reminderTimeoutRef.current);
+    }
+  };
+
+  // Start health reminder system
+  useEffect(() => {
+    if (user && user.role === 'user') {
+      // Start reminder interval
+      reminderIntervalRef.current = setInterval(() => {
+        showRandomReminder();
+      }, REMINDER_INTERVAL);
+
+      // Show first reminder after 30 seconds of login
+      const initialTimeout = setTimeout(() => {
+        showRandomReminder();
+      }, 30000);
+
+      return () => {
+        // Cleanup intervals and timeouts
+        if (reminderIntervalRef.current) {
+          clearInterval(reminderIntervalRef.current);
+        }
+        if (reminderTimeoutRef.current) {
+          clearTimeout(reminderTimeoutRef.current);
+        }
+        clearTimeout(initialTimeout);
+      };
     }
   }, [user]);
 
@@ -563,56 +789,182 @@ Your connected ASHA workers have been notified automatically.
     if (data.length === 0) {
       return (
         <div className="flex items-center justify-center h-full text-gray-500">
-          <p>No blood sugar data available</p>
+          <p>{t('dashboard.charts.noDataAvailable')}</p>
         </div>
       );
     }
 
+    // Prepare data for line graph
+    const chartData = data.map((record, index) => ({
+      date: new Date(record.recordDate),
+      fasting: record.vitals.bloodSugar?.fasting || null,
+      postMeal: record.vitals.bloodSugar?.postMeal || null,
+      random: record.vitals.bloodSugar?.random || null,
+      index
+    })).sort((a, b) => a.date - b.date);
+
+    const chartWidth = 600;
+    const chartHeight = 180;
+    const margin = { top: 20, right: 80, bottom: 40, left: 50 };
+    const innerWidth = chartWidth - margin.left - margin.right;
+    const innerHeight = chartHeight - margin.top - margin.bottom;
+
+    // Calculate scales
+    const maxValue = Math.max(...chartData.flatMap(d => [d.fasting, d.postMeal, d.random].filter(v => v !== null))) || 200;
+    const minValue = Math.min(...chartData.flatMap(d => [d.fasting, d.postMeal, d.random].filter(v => v !== null))) || 70;
+    const yScale = (value) => innerHeight - ((value - minValue) / (maxValue - minValue)) * innerHeight;
+    const xScale = (index) => (index / (chartData.length - 1)) * innerWidth;
+
+    // Create path strings for lines
+    const createPath = (type) => {
+      const points = chartData
+        .map((d, i) => d[type] ? `${xScale(i)},${yScale(d[type])}` : null)
+        .filter(p => p !== null);
+      return points.length > 1 ? `M ${points.join(' L ')}` : '';
+    };
+
     return (
       <div className="space-y-4">
-        {data.map((record, index) => {
-          const fasting = record.vitals.bloodSugar?.fasting;
-          const random = record.vitals.bloodSugar?.random;
-          const postMeal = record.vitals.bloodSugar?.postMeal;
-          const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+        {/* SVG Line Graph */}
+        <div className="w-full overflow-x-auto">
+          <svg width={chartWidth} height={chartHeight} className="bg-gray-50 rounded">
+            {/* Grid lines */}
+            <defs>
+              <pattern id="grid" width="40" height="30" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 30" fill="none" stroke="#e5e7eb" strokeWidth="1"/>
+              </pattern>
+            </defs>
+            <rect width={chartWidth} height={chartHeight} fill="url(#grid)" />
 
-          return (
-            <div key={index} className="flex items-center space-x-3">
-              <div className="w-16 text-xs text-gray-600">{date}</div>
-              <div className="flex-1 flex items-center space-x-2">
-                {fasting && (
-                  <div
-                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
-                      fasting > 126 ? 'bg-red-500' : fasting > 100 ? 'bg-yellow-500' : 'bg-green-500'
-                    }`}
-                  >
-                    F: {fasting}
-                  </div>
-                )}
-                {postMeal && (
-                  <div
-                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
-                      postMeal > 200 ? 'bg-red-500' : postMeal > 140 ? 'bg-yellow-500' : 'bg-green-500'
-                    }`}
-                  >
-                    PM: {postMeal}
-                  </div>
-                )}
-                {random && (
-                  <div
-                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
-                      random > 200 ? 'bg-red-500' : random > 140 ? 'bg-yellow-500' : 'bg-green-500'
-                    }`}
-                  >
-                    R: {random}
-                  </div>
-                )}
+            <g transform={`translate(${margin.left},${margin.top})`}>
+              {/* Normal range background */}
+              <rect
+                x="0"
+                y={yScale(140)}
+                width={innerWidth}
+                height={yScale(70) - yScale(140)}
+                fill="rgba(34, 197, 94, 0.1)"
+              />
+
+              {/* Reference lines */}
+              <line x1="0" y1={yScale(100)} x2={innerWidth} y2={yScale(100)} stroke="#fbbf24" strokeWidth="2" strokeDasharray="5,5" />
+              <line x1="0" y1={yScale(126)} x2={innerWidth} y2={yScale(126)} stroke="#ef4444" strokeWidth="2" strokeDasharray="5,5" />
+              <line x1="0" y1={yScale(140)} x2={innerWidth} y2={yScale(140)} stroke="#f97316" strokeWidth="2" strokeDasharray="5,5" />
+
+              {/* Data lines */}
+              {createPath('fasting') && (
+                <path d={createPath('fasting')} fill="none" stroke="#3b82f6" strokeWidth="3" />
+              )}
+              {createPath('postMeal') && (
+                <path d={createPath('postMeal')} fill="none" stroke="#ef4444" strokeWidth="3" />
+              )}
+              {createPath('random') && (
+                <path d={createPath('random')} fill="none" stroke="#8b5cf6" strokeWidth="3" />
+              )}
+
+              {/* Data points */}
+              {chartData.map((d, i) => (
+                <g key={i}>
+                  {d.fasting && (
+                    <circle cx={xScale(i)} cy={yScale(d.fasting)} r="4" fill="#3b82f6" stroke="white" strokeWidth="2" />
+                  )}
+                  {d.postMeal && (
+                    <circle cx={xScale(i)} cy={yScale(d.postMeal)} r="4" fill="#ef4444" stroke="white" strokeWidth="2" />
+                  )}
+                  {d.random && (
+                    <circle cx={xScale(i)} cy={yScale(d.random)} r="4" fill="#8b5cf6" stroke="white" strokeWidth="2" />
+                  )}
+                </g>
+              ))}
+
+              {/* X-axis labels */}
+              {chartData.map((d, i) => (
+                <text
+                  key={i}
+                  x={xScale(i)}
+                  y={innerHeight + 20}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fill="#6b7280"
+                >
+                  {d.date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
+                </text>
+              ))}
+
+              {/* Y-axis labels */}
+              {[70, 100, 126, 140, 200].map(value => (
+                <text
+                  key={value}
+                  x="-10"
+                  y={yScale(value) + 5}
+                  textAnchor="end"
+                  fontSize="12"
+                  fill="#6b7280"
+                >
+                  {value}
+                </text>
+              ))}
+            </g>
+
+            {/* Legend */}
+            <g transform={`translate(${chartWidth - 75}, 30)`}>
+              <rect x="0" y="0" width="70" height="80" fill="white" stroke="#e5e7eb" rx="4" />
+              <line x1="10" y1="15" x2="25" y2="15" stroke="#3b82f6" strokeWidth="3" />
+              <text x="30" y="19" fontSize="11" fill="#374151">{t('dashboard.charts.fasting')}</text>
+              <line x1="10" y1="35" x2="25" y2="35" stroke="#ef4444" strokeWidth="3" />
+              <text x="30" y="39" fontSize="11" fill="#374151">{t('dashboard.charts.postMeal')}</text>
+              <line x1="10" y1="55" x2="25" y2="55" stroke="#8b5cf6" strokeWidth="3" />
+              <text x="30" y="59" fontSize="11" fill="#374151">{t('dashboard.charts.random')}</text>
+            </g>
+          </svg>
+        </div>
+
+        {/* Data summary */}
+        <div className="space-y-2">
+          {data.slice(0, 3).map((record, index) => {
+            const fasting = record.vitals.bloodSugar?.fasting;
+            const random = record.vitals.bloodSugar?.random;
+            const postMeal = record.vitals.bloodSugar?.postMeal;
+            const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+
+            return (
+              <div key={index} className="flex items-center space-x-3">
+                <div className="w-16 text-xs text-gray-600">{date}</div>
+                <div className="flex-1 flex items-center space-x-2">
+                  {fasting && (
+                    <div
+                      className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                        fasting > 126 ? 'bg-red-500' : fasting > 100 ? 'bg-yellow-500' : 'bg-green-500'
+                      }`}
+                    >
+                      F: {fasting}
+                    </div>
+                  )}
+                  {postMeal && (
+                    <div
+                      className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                        postMeal > 200 ? 'bg-red-500' : postMeal > 140 ? 'bg-yellow-500' : 'bg-green-500'
+                      }`}
+                    >
+                      PM: {postMeal}
+                    </div>
+                  )}
+                  {random && (
+                    <div
+                      className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                        random > 200 ? 'bg-red-500' : random > 140 ? 'bg-yellow-500' : 'bg-green-500'
+                      }`}
+                    >
+                      R: {random}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
-        <div className="text-xs text-gray-500 mt-2">
-          F: Fasting, PM: Post Meal, R: Random (mg/dL)
+            );
+          })}
+          <div className="text-xs text-gray-500 mt-2">
+            F: {t('dashboard.charts.fasting')}, PM: {t('dashboard.charts.postMeal')}, R: {t('dashboard.charts.random')} ({t('dashboard.vitals.mgdl')}) • {t('dashboard.healthStatus.normal')}: 70-100 (F), &lt;140 (PM)
+          </div>
         </div>
       </div>
     );
@@ -625,46 +977,232 @@ Your connected ASHA workers have been notified automatically.
     if (data.length === 0) {
       return (
         <div className="flex items-center justify-center h-full text-gray-500">
-          <p>No vital signs data available</p>
+          <p>{t('dashboard.charts.noDataAvailable')}</p>
         </div>
       );
     }
 
+    // Prepare data for dual-axis line graph
+    const chartData = data.map((record, index) => ({
+      date: new Date(record.recordDate),
+      heartRate: record.vitals.heartRate || null,
+      temperature: record.vitals.temperature || null,
+      index
+    })).sort((a, b) => a.date - b.date);
+
+    const chartWidth = 600;
+    const chartHeight = 180;
+    const margin = { top: 20, right: 80, bottom: 40, left: 50 };
+    const innerWidth = chartWidth - margin.left - margin.right;
+    const innerHeight = chartHeight - margin.top - margin.bottom;
+
+    // Calculate scales for heart rate (left axis)
+    const heartRateValues = chartData.map(d => d.heartRate).filter(v => v !== null);
+    const maxHeartRate = Math.max(...heartRateValues, 120);
+    const minHeartRate = Math.min(...heartRateValues, 60);
+    const heartRateScale = (value) => innerHeight - ((value - minHeartRate) / (maxHeartRate - minHeartRate)) * innerHeight;
+
+    // Calculate scales for temperature (right axis) - convert to Celsius for calculation
+    const tempValues = chartData.map(d => d.temperature ? (d.temperature - 32) * 5/9 : null).filter(v => v !== null);
+    const maxTemp = Math.max(...tempValues, 40); // ~104°F
+    const minTemp = Math.min(...tempValues, 35); // ~95°F
+    const tempScale = (fahrenheit) => {
+      const celsius = (fahrenheit - 32) * 5/9;
+      return innerHeight - ((celsius - minTemp) / (maxTemp - minTemp)) * innerHeight;
+    };
+
+    const xScale = (index) => (index / (chartData.length - 1)) * innerWidth;
+
+    // Create path strings for lines
+    const createHeartRatePath = () => {
+      const points = chartData
+        .map((d, i) => d.heartRate ? `${xScale(i)},${heartRateScale(d.heartRate)}` : null)
+        .filter(p => p !== null);
+      return points.length > 1 ? `M ${points.join(' L ')}` : '';
+    };
+
+    const createTemperaturePath = () => {
+      const points = chartData
+        .map((d, i) => d.temperature ? `${xScale(i)},${tempScale(d.temperature)}` : null)
+        .filter(p => p !== null);
+      return points.length > 1 ? `M ${points.join(' L ')}` : '';
+    };
+
     return (
       <div className="space-y-4">
-        {data.map((record, index) => {
-          const heartRate = record.vitals.heartRate;
-          const temperature = record.vitals.temperature;
-          const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+        {/* SVG Dual-Axis Line Graph */}
+        <div className="w-full overflow-x-auto">
+          <svg width={chartWidth} height={chartHeight} className="bg-gray-50 rounded">
+            {/* Grid lines */}
+            <defs>
+              <pattern id="vitalsGrid" width="40" height="30" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 30" fill="none" stroke="#e5e7eb" strokeWidth="1"/>
+              </pattern>
+            </defs>
+            <rect width={chartWidth} height={chartHeight} fill="url(#vitalsGrid)" />
 
-          return (
-            <div key={index} className="flex items-center space-x-3">
-              <div className="w-16 text-xs text-gray-600">{date}</div>
-              <div className="flex-1 flex items-center space-x-2">
-                {heartRate && (
-                  <div
-                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
-                      heartRate > 100 || heartRate < 60 ? 'bg-red-500' :
-                      heartRate > 90 || heartRate < 70 ? 'bg-yellow-500' : 'bg-green-500'
-                    }`}
-                  >
-                    ♥ {heartRate} BPM
-                  </div>
-                )}
-                {temperature && (
-                  <div
-                    className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
-                      temperature > 100.4 ? 'bg-red-500' :
-                      temperature > 99.5 ? 'bg-yellow-500' : 'bg-green-500'
-                    }`}
-                  >
-                    🌡 {temperature}°F
-                  </div>
-                )}
+            <g transform={`translate(${margin.left},${margin.top})`}>
+              {/* Normal heart rate range background */}
+              <rect
+                x="0"
+                y={heartRateScale(100)}
+                width={innerWidth}
+                height={heartRateScale(60) - heartRateScale(100)}
+                fill="rgba(34, 197, 94, 0.1)"
+              />
+
+              {/* Normal temperature range background */}
+              <rect
+                x="0"
+                y={tempScale(99.5)}
+                width={innerWidth}
+                height={tempScale(97) - tempScale(99.5)}
+                fill="rgba(59, 130, 246, 0.1)"
+              />
+
+              {/* Heart rate reference lines */}
+              <line x1="0" y1={heartRateScale(60)} x2={innerWidth} y2={heartRateScale(60)} stroke="#ef4444" strokeWidth="2" strokeDasharray="5,5" />
+              <line x1="0" y1={heartRateScale(100)} x2={innerWidth} y2={heartRateScale(100)} stroke="#f97316" strokeWidth="2" strokeDasharray="5,5" />
+
+              {/* Temperature reference lines */}
+              <line x1="0" y1={tempScale(98.6)} x2={innerWidth} y2={tempScale(98.6)} stroke="#3b82f6" strokeWidth="1" strokeDasharray="3,3" />
+              <line x1="0" y1={tempScale(100.4)} x2={innerWidth} y2={tempScale(100.4)} stroke="#ef4444" strokeWidth="2" strokeDasharray="5,5" />
+
+              {/* Data lines */}
+              {createHeartRatePath() && (
+                <path d={createHeartRatePath()} fill="none" stroke="#dc2626" strokeWidth="3" />
+              )}
+              {createTemperaturePath() && (
+                <path d={createTemperaturePath()} fill="none" stroke="#2563eb" strokeWidth="3" />
+              )}
+
+              {/* Data points */}
+              {chartData.map((d, i) => (
+                <g key={i}>
+                  {d.heartRate && (
+                    <circle cx={xScale(i)} cy={heartRateScale(d.heartRate)} r="4" fill="#dc2626" stroke="white" strokeWidth="2" />
+                  )}
+                  {d.temperature && (
+                    <circle cx={xScale(i)} cy={tempScale(d.temperature)} r="4" fill="#2563eb" stroke="white" strokeWidth="2" />
+                  )}
+                </g>
+              ))}
+
+              {/* X-axis labels */}
+              {chartData.map((d, i) => (
+                <text
+                  key={i}
+                  x={xScale(i)}
+                  y={innerHeight + 20}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fill="#6b7280"
+                >
+                  {d.date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
+                </text>
+              ))}
+
+              {/* Left Y-axis labels (Heart Rate) */}
+              {[60, 70, 80, 90, 100, 110, 120].map(value => (
+                <text
+                  key={`hr-${value}`}
+                  x="-10"
+                  y={heartRateScale(value) + 5}
+                  textAnchor="end"
+                  fontSize="12"
+                  fill="#dc2626"
+                >
+                  {value}
+                </text>
+              ))}
+
+              {/* Right Y-axis labels (Temperature) */}
+              {[97, 98, 99, 100, 101, 102].map(value => (
+                <text
+                  key={`temp-${value}`}
+                  x={innerWidth + 10}
+                  y={tempScale(value) + 5}
+                  textAnchor="start"
+                  fontSize="12"
+                  fill="#2563eb"
+                >
+                  {value}°F
+                </text>
+              ))}
+
+              {/* Axis labels */}
+              <text
+                x="-35"
+                y={innerHeight / 2}
+                textAnchor="middle"
+                fontSize="12"
+                fill="#dc2626"
+                transform={`rotate(-90, -35, ${innerHeight / 2})`}
+              >
+                {t('dashboard.charts.heartRateBPM')}
+              </text>
+              <text
+                x={innerWidth + 35}
+                y={innerHeight / 2}
+                textAnchor="middle"
+                fontSize="12"
+                fill="#2563eb"
+                transform={`rotate(90, ${innerWidth + 35}, ${innerHeight / 2})`}
+              >
+                {t('dashboard.charts.temperatureF')}
+              </text>
+            </g>
+
+            {/* Legend */}
+            <g transform={`translate(${chartWidth - 90}, 30)`}>
+              <rect x="0" y="0" width="85" height="60" fill="white" stroke="#e5e7eb" rx="4" />
+              <line x1="10" y1="15" x2="25" y2="15" stroke="#dc2626" strokeWidth="3" />
+              <text x="30" y="19" fontSize="11" fill="#374151">{t('dashboard.vitals.heartRate')}</text>
+              <line x1="10" y1="35" x2="25" y2="35" stroke="#2563eb" strokeWidth="3" />
+              <text x="30" y="39" fontSize="11" fill="#374151">{t('dashboard.metrics.temperature')}</text>
+            </g>
+          </svg>
+        </div>
+
+        {/* Data summary */}
+        <div className="space-y-2">
+          {data.slice(0, 3).map((record, index) => {
+            const heartRate = record.vitals.heartRate;
+            const temperature = record.vitals.temperature;
+            const date = new Date(record.recordDate).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+
+            return (
+              <div key={index} className="flex items-center space-x-3">
+                <div className="w-16 text-xs text-gray-600">{date}</div>
+                <div className="flex-1 flex items-center space-x-2">
+                  {heartRate && (
+                    <div
+                      className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                        heartRate > 100 || heartRate < 60 ? 'bg-red-500' :
+                        heartRate > 90 || heartRate < 70 ? 'bg-yellow-500' : 'bg-green-500'
+                      }`}
+                    >
+                      ♥ {heartRate} BPM
+                    </div>
+                  )}
+                  {temperature && (
+                    <div
+                      className={`h-6 rounded flex items-center justify-center text-white text-xs font-medium px-2 ${
+                        temperature > 100.4 ? 'bg-red-500' :
+                        temperature > 99.5 ? 'bg-yellow-500' : 'bg-green-500'
+                      }`}
+                    >
+                      🌡 {temperature}°F
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+          <div className="text-xs text-gray-500 mt-2">
+            {t('dashboard.healthStatus.normal')}: 60-100 {t('dashboard.vitals.bpm')} ({t('dashboard.vitals.heartRate')}), 97-99.5°F ({t('dashboard.metrics.temperature')})
+          </div>
+        </div>
       </div>
     );
   };
@@ -1103,12 +1641,12 @@ Your connected ASHA workers have been notified automatically.
                           onChange={(e) => setSelectedMetric(e.target.value)}
                           className="px-3 py-1 border border-gray-300 rounded-md text-sm"
                         >
-                          <option value="all">All Metrics</option>
-                          <option value="bloodPressure">Blood Pressure</option>
+                          <option value="all">{t('dashboard.metrics.all')}</option>
+                          <option value="bloodPressure">{t('dashboard.metrics.bloodPressure')}</option>
                           <option value="heartRate">Heart Rate</option>
-                          <option value="bloodSugar">Blood Sugar</option>
-                          <option value="weight">Weight & BMI</option>
-                          <option value="temperature">Temperature</option>
+                          <option value="bloodSugar">{t('dashboard.metrics.bloodSugar')}</option>
+                          <option value="weight">{t('dashboard.metrics.weight')} & BMI</option>
+                          <option value="temperature">{t('dashboard.metrics.temperature')}</option>
                         </select>
                       </div>
                     </div>
@@ -1118,19 +1656,19 @@ Your connected ASHA workers have been notified automatically.
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div className="text-center p-3 bg-red-50 rounded-lg">
                       <div className="text-2xl font-bold text-red-600">{getMetricCount('bloodPressure')}</div>
-                      <div className="text-sm text-red-700">BP Records</div>
+                      <div className="text-sm text-red-700">{t('dashboard.vitals.bloodPressure')} {t('dashboard.vitals.records')}</div>
                     </div>
                     <div className="text-center p-3 bg-blue-50 rounded-lg">
                       <div className="text-2xl font-bold text-blue-600">{getMetricCount('heartRate')}</div>
-                      <div className="text-sm text-blue-700">HR Records</div>
+                      <div className="text-sm text-blue-700">{t('dashboard.vitals.heartRate')} {t('dashboard.vitals.records')}</div>
                     </div>
                     <div className="text-center p-3 bg-yellow-50 rounded-lg">
                       <div className="text-2xl font-bold text-yellow-600">{getMetricCount('bloodSugar')}</div>
-                      <div className="text-sm text-yellow-700">Sugar Records</div>
+                      <div className="text-sm text-yellow-700">{t('dashboard.vitals.bloodSugar')} {t('dashboard.vitals.records')}</div>
                     </div>
                     <div className="text-center p-3 bg-green-50 rounded-lg">
                       <div className="text-2xl font-bold text-green-600">{getMetricCount('weight')}</div>
-                      <div className="text-sm text-green-700">Weight Records</div>
+                      <div className="text-sm text-green-700">{t('dashboard.vitals.weight')} {t('dashboard.vitals.records')}</div>
                     </div>
                   </div>
                 </div>
@@ -1180,7 +1718,7 @@ Your connected ASHA workers have been notified automatically.
                   {(selectedMetric === 'all' || selectedMetric === 'bloodPressure') && (
                     <div className="bg-white rounded-lg shadow p-6">
                       <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                        Blood Pressure Trend ({chartTimeRange === '1d' ? 'Last 24 Hours' : chartTimeRange === '7d' ? 'Last 7 Days' : chartTimeRange === '30d' ? 'Last 30 Days' : 'Last 3 Months'})
+                        {t('dashboard.vitals.bloodPressure')} ({chartTimeRange === '1d' ? t('dashboard.timeRanges.1d') : chartTimeRange === '7d' ? t('dashboard.charts.last7Days') : chartTimeRange === '30d' ? t('dashboard.charts.last30Days') : t('dashboard.charts.last3Months')})
                       </h3>
                       <div className="h-64">
                         {renderEnhancedBloodPressureChart()}
@@ -1204,7 +1742,7 @@ Your connected ASHA workers have been notified automatically.
                   {(selectedMetric === 'all' || selectedMetric === 'bloodSugar') && (
                     <div className="bg-white rounded-lg shadow p-6">
                       <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                        Blood Sugar Levels ({chartTimeRange === '1d' ? 'Last 24 Hours' : chartTimeRange === '7d' ? 'Last 7 Days' : chartTimeRange === '30d' ? 'Last 30 Days' : 'Last 3 Months'})
+                        {t('dashboard.charts.bloodSugarLast7Days')} ({chartTimeRange === '1d' ? t('dashboard.charts.last24Hours') : chartTimeRange === '7d' ? t('dashboard.charts.last7Days') : chartTimeRange === '30d' ? t('dashboard.charts.last30Days') : t('dashboard.charts.last3Months')})
                       </h3>
                       <div className="h-64">
                         {renderEnhancedBloodSugarChart()}
@@ -1216,7 +1754,7 @@ Your connected ASHA workers have been notified automatically.
                   {(selectedMetric === 'all' || selectedMetric === 'heartRate' || selectedMetric === 'temperature') && (
                     <div className="bg-white rounded-lg shadow p-6">
                       <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                        Heart Rate & Temperature ({chartTimeRange === '1d' ? 'Last 24 Hours' : chartTimeRange === '7d' ? 'Last 7 Days' : chartTimeRange === '30d' ? 'Last 30 Days' : 'Last 3 Months'})
+                        {t('dashboard.charts.heartRateTemperatureLast7Days')} ({chartTimeRange === '1d' ? t('dashboard.charts.last24Hours') : chartTimeRange === '7d' ? t('dashboard.charts.last7Days') : chartTimeRange === '30d' ? t('dashboard.charts.last30Days') : t('dashboard.charts.last3Months')})
                       </h3>
                       <div className="h-64">
                         {renderEnhancedVitalSignsChart()}
@@ -1230,7 +1768,7 @@ Your connected ASHA workers have been notified automatically.
               {healthRecords.length > 0 && (
                 <div className="bg-white rounded-lg shadow mb-8">
                   <div className="px-6 py-4 border-b border-gray-200">
-                    <h3 className="text-lg font-semibold text-gray-900">Recent Health Records</h3>
+                    <h3 className="text-lg font-semibold text-gray-900">{t('dashboard.healthRecords.title')}</h3>
                   </div>
                   <div className="p-6">
                     <div className="space-y-4 max-h-96 overflow-y-auto">
@@ -1244,7 +1782,7 @@ Your connected ASHA workers have been notified automatically.
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between">
                               <p className="text-sm font-medium text-gray-900">
-                                {record.recordType.charAt(0).toUpperCase() + record.recordType.slice(1)} Record
+                                {record.recordType === 'vitals' ? t('dashboard.healthRecords.vitalsRecord') : record.recordType.charAt(0).toUpperCase() + record.recordType.slice(1)} {t('dashboard.healthRecords.recordType')}
                               </p>
                               <p className="text-sm text-gray-500">
                                 {new Date(record.recordDate).toLocaleDateString('en-IN')}
@@ -1286,7 +1824,7 @@ Your connected ASHA workers have been notified automatically.
               )}
 
               {/* Quick Actions */}
-              <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white overflow-hidden shadow rounded-lg cursor-pointer hover:shadow-md transition-shadow"
                      onClick={() => setShowHealthForm(true)}>
                   <div className="p-5">
@@ -1357,6 +1895,36 @@ Your connected ASHA workers have been notified automatically.
                           </dd>
                         </dl>
                       </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white overflow-hidden shadow rounded-lg cursor-pointer hover:shadow-md transition-shadow"
+                     onClick={() => navigate('/predictive-analytics')}>
+                  <div className="p-5">
+                    <div className="flex items-center">
+                      <div className="flex-shrink-0">
+                        <svg className="h-6 w-6 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                        </svg>
+                      </div>
+                      <div className="ml-5 w-0 flex-1">
+                        <dl>
+                          <dt className="text-sm font-medium text-gray-500 truncate">
+                            {t('dashboard.quickActions.predictiveAnalytics')}
+                          </dt>
+                          <dd className="text-lg font-medium text-gray-900">
+                            🔮 {t('dashboard.quickActions.aiInsights')}
+                          </dd>
+                        </dl>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-purple-50 px-5 py-3">
+                    <div className="text-sm">
+                      <button className="font-medium text-purple-700 hover:text-purple-900">
+                        {t('dashboard.quickActions.viewPredictions')}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1467,7 +2035,7 @@ Check console for detailed logs.`);
                             <div className="flex justify-between items-start mb-3">
                               <div className="flex items-center space-x-3">
                                 <div className="w-10 h-10 bg-emerald-500 rounded-full flex items-center justify-center">
-                                  <span className="text-white font-bold text-sm">
+                                  <span className="text-black font-bold text-sm">
                                     {worker.name?.charAt(0).toUpperCase() || 'A'}
                                   </span>
                                 </div>
@@ -1852,7 +2420,69 @@ Check console for detailed logs.`);
         .bg-emerald-600 {
           background-color: #059669 !important;
         }
+
+        /* Health Reminder Toast Animations */
+        @keyframes slide-in-right {
+          0% {
+            transform: translateX(100%);
+            opacity: 0;
+          }
+          100% {
+            transform: translateX(0);
+            opacity: 1;
+          }
+        }
+
+        @keyframes progress-bar {
+          0% {
+            width: 100%;
+          }
+          100% {
+            width: 0%;
+          }
+        }
+
+        .animate-slide-in-right {
+          animation: slide-in-right 0.5s ease-out;
+        }
+
+        .animate-progress-bar {
+          animation: progress-bar 7s linear;
+        }
       `}</style>
+
+      {/* Health Reminder Toast Notification */}
+      {reminderVisible && healthReminder && (
+        <div className="fixed top-4 right-4 z-50 animate-slide-in-right">
+          <div className="bg-gradient-to-r from-red-500 to-emerald-600 text-black px-6 py-4 rounded-lg shadow-lg max-w-sm border border-green-400">
+            <div className="flex items-start justify-between">
+              <div className="flex items-start space-x-3">
+                <div className="flex-shrink-0">
+                  <div className="w-8 h-8 bg-green bg-opacity-1 rounded-full flex items-center justify-center">
+                    <span className="text-lg">💡</span>
+                  </div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-black mb-1">Health Reminder</p>
+                  <p className="text-sm text-black leading-relaxed">{healthReminder}</p>
+                </div>
+              </div>
+              <button
+                onClick={hideReminder}
+                className="flex-shrink-0 ml-3 text-green-200 hover:text-white transition-colors duration-200"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            {/* Progress bar for auto-dismiss */}
+            <div className="mt-3 bg-green-400 bg-opacity-30 rounded-full h-1 overflow-hidden">
+              <div className="h-full bg-black bg-opacity-5 rounded-full animate-progress-bar"></div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* AI Health Assistant Chatbot */}
       <ChatBot />

@@ -17,9 +17,12 @@ import {
   VolumeX,
   Loader,
   Heart,
-  Activity
+  Activity,
+  TrendingUp,
+  Plus
 } from 'lucide-react';
 import VoiceControls from './VoiceControls';
+import VitalsLogger from './VitalsLogger';
 import axios from 'axios';
 
 const ChatBot = ({ isMinimized: externalMinimized, onToggleMinimize }) => {
@@ -34,6 +37,7 @@ const ChatBot = ({ isMinimized: externalMinimized, onToggleMinimize }) => {
   const [isVoiceMode, setIsVoiceMode] = useState(false);
   const [healthTips, setHealthTips] = useState([]);
   const [showHealthTips, setShowHealthTips] = useState(false);
+  const [showVitalsLogger, setShowVitalsLogger] = useState(false);
   const [error, setError] = useState(null);
 
   const messagesEndRef = useRef(null);
@@ -266,6 +270,33 @@ const ChatBot = ({ isMinimized: externalMinimized, onToggleMinimize }) => {
     }
   };
 
+  const handleVitalsLogged = (vitals, analysis) => {
+    // Add a message to chat about vitals being logged
+    const vitalsMessage = {
+      id: Date.now(),
+      role: 'assistant',
+      content: `📊 I've logged your vitals for today! Here's a quick summary:\n\n${formatVitalsAnalysis(analysis)}`,
+      timestamp: new Date(),
+      type: 'vitals'
+    };
+
+    setMessages(prev => [...prev, vitalsMessage]);
+    setShowVitalsLogger(false);
+  };
+
+  const formatVitalsAnalysis = (analysis) => {
+    if (!analysis) return 'Vitals saved successfully.';
+
+    let summary = '';
+    Object.entries(analysis).forEach(([key, data]) => {
+      if (data && data.feedback) {
+        summary += `• ${key.replace('Analysis', '').replace(/([A-Z])/g, ' $1').trim()}: ${data.feedback}\n`;
+      }
+    });
+
+    return summary || 'Vitals saved and analyzed successfully.';
+  };
+
   const formatTimestamp = (timestamp) => {
     return new Date(timestamp).toLocaleTimeString([], {
       hour: '2-digit',
@@ -375,6 +406,13 @@ const ChatBot = ({ isMinimized: externalMinimized, onToggleMinimize }) => {
                   title={t('chatbot.healthTips', 'Health Tips')}
                 >
                   <Activity size={16} />
+                </button>
+                <button
+                  onClick={() => setShowVitalsLogger(!showVitalsLogger)}
+                  className="hover:bg-white hover:bg-opacity-20 p-1 rounded"
+                  title="Log Daily Vitals"
+                >
+                  <TrendingUp size={16} />
                 </button>
                 <button
                   onClick={() => setIsVoiceMode(!isVoiceMode)}
@@ -505,6 +543,16 @@ const ChatBot = ({ isMinimized: externalMinimized, onToggleMinimize }) => {
           </>
         )}
       </div>
+
+      {/* Vitals Logger Modal */}
+      {showVitalsLogger && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-60">
+          <VitalsLogger
+            onClose={() => setShowVitalsLogger(false)}
+            onVitalsLogged={handleVitalsLogged}
+          />
+        </div>
+      )}
     </div>
   );
 };

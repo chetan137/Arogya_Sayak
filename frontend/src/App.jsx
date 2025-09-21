@@ -11,6 +11,7 @@ import Dashboard from './pages/Dashboard';
 import AshaDashboard from './pages/AshaDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import UserProfile from './pages/UserProfile';
+import PredictiveHealthAnalytics from './pages/PredictiveHealthAnalytics';
 
 function App() {
   return (
@@ -39,6 +40,14 @@ function App() {
                 element={
                   <PrivateRoute>
                     <UserProfile />
+                  </PrivateRoute>
+                }
+              />
+              <Route
+                path="/predictive-analytics"
+                element={
+                  <PrivateRoute>
+                    <PredictiveHealthAnalytics />
                   </PrivateRoute>
                 }
               />

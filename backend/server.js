@@ -14,6 +14,7 @@ const adminRoutes = require('./routes/adminRoutes');
 const healthRoutes = require('./routes/healthRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const chatbotRoutes = require('./routes/chatbotRoutes');
+const vitalsRoutes = require('./routes/vitalsRoutes');
 
 const app = express();
 
@@ -66,6 +67,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/health', healthRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/chatbot', chatbotRoutes);
+app.use('/api/vitals', vitalsRoutes);
 
 // Health Check Route
 app.get('/health', (req, res) => {

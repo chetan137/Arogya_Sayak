@@ -95,10 +95,13 @@ class ChatbotController {
       // Add recent conversation history to context
       healthContext.conversationHistory = conversation.messages.slice(-10);
 
+      // Check if message is vitals-related and enhance context
+      const enhancedHealthContext = await this.enhanceContextForVitals(healthContext, message, userId);
+
       // Generate AI response using Gemini
       const aiResponse = await geminiService.generateHealthResponse(
         message,
-        healthContext,
+        enhancedHealthContext,
         conversation.language
       );
 
@@ -506,6 +509,80 @@ class ChatbotController {
         success: false,
         error: 'Failed to test chatbot functionality'
       });
+    }
+  }
+
+  // Helper method to enhance context with vitals data
+  async enhanceContextForVitals(healthContext, message, userId) {
+    try {
+      // Check if message is related to vitals
+      const vitalsKeywords = [
+        'blood pressure', 'bp', 'systolic', 'diastolic', 'hypertension',
+        'blood sugar', 'glucose', 'diabetes', 'fasting', 'post meal',
+        'weight', 'bmi', 'cholesterol', 'ldl', 'hdl', 'triglycerides',
+        'vitals', 'readings', 'measurement', 'monitor'
+      ];
+
+      const isVitalsRelated = vitalsKeywords.some(keyword =>
+        message.toLowerCase().includes(keyword.toLowerCase())
+      );
+
+      if (isVitalsRelated) {
+        // Import DailyVitals model and get recent readings
+        const DailyVitals = require('../models/DailyVitals');
+
+        // Get today's vitals
+        const todaysVitals = await DailyVitals.findTodaysVitals(userId);
+
+        // Get last 7 days trends
+        const recentVitals = await DailyVitals.getVitalsHistory(userId, 7);
+
+        if (todaysVitals || recentVitals.length > 0) {
+          healthContext.vitalsContext = {
+            todaysVitals,
+            recentTrends: recentVitals.slice(0, 3), // Last 3 readings
+            hasRecentData: true
+          };
+
+          // Add summary to context
+          if (todaysVitals) {
+            let vitalsSummary = '\n\nTODAY\'S VITALS:\n';
+
+            if (todaysVitals.bloodPressure?.systolic) {
+              vitalsSummary += `- Blood Pressure: ${todaysVitals.bloodPressure.systolic}/${todaysVitals.bloodPressure.diastolic} mmHg\n`;
+            }
+
+            if (todaysVitals.bloodSugar?.fasting?.value) {
+              vitalsSummary += `- Fasting Blood Sugar: ${todaysVitals.bloodSugar.fasting.value} mg/dL\n`;
+            }
+
+            if (todaysVitals.bloodSugar?.postMeal?.value) {
+              vitalsSummary += `- Post-Meal Blood Sugar: ${todaysVitals.bloodSugar.postMeal.value} mg/dL\n`;
+            }
+
+            if (todaysVitals.weight?.value) {
+              vitalsSummary += `- Weight: ${todaysVitals.weight.value} ${todaysVitals.weight.unit}\n`;
+            }
+
+            // Add analysis if available
+            if (todaysVitals.analysis) {
+              vitalsSummary += '\nANALYSIS SUMMARY:\n';
+              Object.entries(todaysVitals.analysis).forEach(([key, analysis]) => {
+                if (analysis && analysis.feedback) {
+                  vitalsSummary += `- ${key.replace('Analysis', '')}: ${analysis.feedback}\n`;
+                }
+              });
+            }
+
+            healthContext.vitalsContext.summary = vitalsSummary;
+          }
+        }
+      }
+
+      return healthContext;
+    } catch (error) {
+      console.error('Error enhancing context with vitals:', error);
+      return healthContext;
     }
   }
 
